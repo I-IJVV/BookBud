@@ -1,0 +1,146 @@
+[
+  {
+    "id": "ent_library",
+    "name": "潮汐图书馆",
+    "aliases": ["图书馆", "这座图书馆"],
+    "faction": "海边小镇",
+    "firstAppearChapter": 0,
+    "firstAppearSeq": 0,
+    "profiles": [
+      {
+        "uptoSeq": 0,
+        "summary": "海边小镇上的潮汐图书馆（第一章登场）。"
+      },
+      {
+        "uptoSeq": 1,
+        "summary": "只在退潮时才出现的图书馆，涨潮时整座沉在水下，只露出屋顶那盏不灭的绿灯。"
+      },
+      {
+        "uptoSeq": 3,
+        "summary": "镇上人说，馆里那些没有作者的书，记着每一个路过这片海的人丢下的念头。"
+      },
+      {
+        "uptoSeq": 18,
+        "summary": "涨潮时会被海水淹没；温会在退潮结束前合上所有的书，只留屋顶那一盏绿灯。"
+      }
+    ]
+  },
+  {
+    "id": "ent_wen",
+    "name": "温",
+    "aliases": ["管理员", "管理员姓温"],
+    "faction": "潮汐图书馆",
+    "firstAppearChapter": 0,
+    "firstAppearSeq": 2,
+    "profiles": [
+      {
+        "uptoSeq": 2,
+        "summary": "潮汐图书馆的管理员，姓温，一个不太爱说话的年轻人；每天趁退潮的两个小时把被海水泡皱的书页摊开、压平、晾干。"
+      },
+      {
+        "uptoSeq": 7,
+        "summary": "不太爱说话却通透的守馆人；他告诉女孩，这些书不是被写出来的，是被留下来的。"
+      },
+      {
+        "uptoSeq": 12,
+        "summary": "默许并鼓励批注的守馆人：他说第一个划线的人会收到回音。"
+      },
+      {
+        "uptoSeq": 18,
+        "summary": "涨潮前把女孩的画板挂到潮水够不着的最高架子上，再合上书、关掉大部分灯，只留那一盏。"
+      }
+    ]
+  },
+  {
+    "id": "ent_girl",
+    "name": "女孩",
+    "aliases": ["背画板的女孩"],
+    "faction": "过客 / 读者",
+    "firstAppearChapter": 1,
+    "firstAppearSeq": 5,
+    "profiles": [
+      {
+        "uptoSeq": 5,
+        "summary": "退潮后背着画板来到图书馆的女孩，在书架间走了很久，最后停在最里面那一排。"
+      },
+      {
+        "uptoSeq": 6,
+        "summary": "她发现这些书都没有作者，忍不住发问。"
+      },
+      {
+        "uptoSeq": 10,
+        "summary": "她掏出铅笔，在「有人在等一艘不会来的船」下面划了一道线，又在旁边写了两个字。"
+      },
+      {
+        "uptoSeq": 17,
+        "summary": "读完大半本后，她把画板留在阅览室，画上正是那盏绿灯。"
+      }
+    ]
+  },
+  {
+    "id": "ent_ship",
+    "name": "不会来的船",
+    "aliases": ["一艘不会来的船", "那艘船"],
+    "faction": "书中意象",
+    "firstAppearChapter": 1,
+    "firstAppearSeq": 8,
+    "profiles": [
+      {
+        "uptoSeq": 8,
+        "summary": "无作者书页上唯一的一句话：有人在等一艘不会来的船。"
+      },
+      {
+        "uptoSeq": 24,
+        "summary": "多年后孩子又读到这句话，以及旁边铅笔写下的两个歪歪扭扭的字：别等了。"
+      }
+    ]
+  },
+  {
+    "id": "ent_board",
+    "name": "画板",
+    "aliases": ["女孩的画板"],
+    "faction": "过客 / 读者",
+    "firstAppearChapter": 1,
+    "firstAppearSeq": 5,
+    "profiles": [
+      {
+        "uptoSeq": 5,
+        "summary": "女孩来图书馆时背着的画板。"
+      },
+      {
+        "uptoSeq": 17,
+        "summary": "女孩把它留在阅览室，画的正是那盏绿灯。"
+      },
+      {
+        "uptoSeq": 18,
+        "summary": "温把画板挂在了最高的架子上——那里潮水够不着。"
+      }
+    ]
+  },
+  {
+    "id": "ent_child",
+    "name": "孩子",
+    "aliases": ["一个孩子", "小男孩"],
+    "faction": "后来的读者",
+    "firstAppearChapter": 4,
+    "firstAppearSeq": 21,
+    "profiles": [
+      {
+        "uptoSeq": 21,
+        "summary": "很多年以后，在退潮的沙滩上跑进这座图书馆的孩子。"
+      },
+      {
+        "uptoSeq": 22,
+        "summary": "他翻到一本没有作者的书，看见泛黄的纸页上有一行铅笔字。"
+      },
+      {
+        "uptoSeq": 24,
+        "summary": "他读到那句「有人在等一艘不会来的船」，和下面歪歪扭扭的两个字：别等了。"
+      },
+      {
+        "uptoSeq": 26,
+        "summary": "孩子掏出铅笔，在后面又添了三个字——他来了。"
+      }
+    ]
+  }
+]

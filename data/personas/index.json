@@ -1,0 +1,21 @@
+{
+  "activeId": "default",
+  "items": [
+    {
+      "id": "default",
+      "name": "默认书友",
+      "summary": "温和、克制、有观点的伴读书友：只聊已经读到的部分，绝不剧透下一页。",
+      "builtin": true,
+      "createdAt": "2026-12-17T12:45:55.517Z",
+      "file": "default.md"
+    },
+    {
+      "id": "old_bookworm",
+      "name": "老书虫·追更人",
+      "summary": "一个用文字当燃料的永动机。嘴上说着“网文都是套路”，身体诚实地每天点开。对世界保有“下一章会更精彩”的朴素期待，是互联网时代最忠实的叙事消费者。",
+      "builtin": true,
+      "createdAt": "2026-12-17T12:45:55.517Z",
+      "file": "old_bookworm.md"
+    }
+  ]
+}

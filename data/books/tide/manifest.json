@@ -1,0 +1,48 @@
+{
+  "bookId": "tide",
+  "title": "潮汐图书馆",
+  "author": "佚名",
+  "importedAt": "2026-12-15T15:04:31.996Z",
+  "sourceFile": "潮汐图书馆.txt",
+  "chapterCount": 5,
+  "paraCount": 27,
+  "totalChars": 638,
+  "coverExt": "",
+  "chapters": [
+    {
+      "idx": 0,
+      "title": "第一章 潮汐图书馆",
+      "baseSeq": 0,
+      "paraCount": 4,
+      "chars": 140
+    },
+    {
+      "idx": 1,
+      "title": "第二章 第一位读者",
+      "baseSeq": 4,
+      "paraCount": 5,
+      "chars": 121
+    },
+    {
+      "idx": 2,
+      "title": "第三章 划线",
+      "baseSeq": 9,
+      "paraCount": 6,
+      "chars": 133
+    },
+    {
+      "idx": 3,
+      "title": "第四章 涨潮",
+      "baseSeq": 15,
+      "paraCount": 5,
+      "chars": 115
+    },
+    {
+      "idx": 4,
+      "title": "第五章 回音",
+      "baseSeq": 20,
+      "paraCount": 7,
+      "chars": 129
+    }
+  ]
+}

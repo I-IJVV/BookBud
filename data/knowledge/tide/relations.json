@@ -1,0 +1,112 @@
+[
+  {
+    "id": "rel_wen_library",
+    "source": "ent_wen",
+    "target": "ent_library",
+    "label": "守馆人",
+    "sentiment": "warm",
+    "startSeq": 2,
+    "endSeq": null,
+    "evidenceSeq": 2
+  },
+  {
+    "id": "rel_girl_library",
+    "source": "ent_girl",
+    "target": "ent_library",
+    "label": "第一位读者",
+    "sentiment": "warm",
+    "startSeq": 5,
+    "endSeq": null,
+    "evidenceSeq": 5
+  },
+  {
+    "id": "rel_girl_board",
+    "source": "ent_girl",
+    "target": "ent_board",
+    "label": "背着画板而来",
+    "sentiment": "neutral",
+    "startSeq": 5,
+    "endSeq": 17,
+    "evidenceSeq": 5
+  },
+  {
+    "id": "rel_wen_girl_talk",
+    "source": "ent_wen",
+    "target": "ent_girl",
+    "label": "退潮时分的问答",
+    "sentiment": "warm",
+    "startSeq": 7,
+    "endSeq": 14,
+    "evidenceSeq": 7
+  },
+  {
+    "id": "rel_girl_ship",
+    "source": "ent_girl",
+    "target": "ent_ship",
+    "label": "划线并写下两个字",
+    "sentiment": "tense",
+    "startSeq": 10,
+    "endSeq": null,
+    "evidenceSeq": 10
+  },
+  {
+    "id": "rel_girl_board_left",
+    "source": "ent_girl",
+    "target": "ent_board",
+    "label": "留在阅览室的画板",
+    "sentiment": "warm",
+    "startSeq": 17,
+    "endSeq": null,
+    "evidenceSeq": 17
+  },
+  {
+    "id": "rel_wen_board",
+    "source": "ent_wen",
+    "target": "ent_board",
+    "label": "挂到最高的架子",
+    "sentiment": "warm",
+    "startSeq": 18,
+    "endSeq": null,
+    "evidenceSeq": 18
+  },
+  {
+    "id": "rel_wen_girl_msg",
+    "source": "ent_wen",
+    "target": "ent_girl",
+    "label": "替她保管画板",
+    "sentiment": "warm",
+    "startSeq": 18,
+    "endSeq": null,
+    "evidenceSeq": 18
+  },
+  {
+    "id": "rel_child_library",
+    "source": "ent_child",
+    "target": "ent_library",
+    "label": "后来的读者",
+    "sentiment": "warm",
+    "startSeq": 21,
+    "endSeq": null,
+    "evidenceSeq": 21
+  },
+  {
+    "id": "rel_child_girl",
+    "source": "ent_child",
+    "target": "ent_girl",
+    "label": "隔着岁月的回音",
+    "sentiment": "warm",
+    "startSeq": 22,
+    "endSeq": null,
+    "evidenceSeq": 22
+  },
+  {
+    "id": "rel_child_ship",
+    "source": "ent_child",
+    "target": "ent_ship",
+    "label": "续写那本书",
+    "sentiment": "warm",
+    "startSeq": 24,
+    "endSeq": null,
+    "evidenceSeq": 24
+  }
+]

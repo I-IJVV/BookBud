@@ -1,0 +1,42 @@
+[
+  {
+    "id": "fs_greenlight",
+    "title": "不灭的绿灯",
+    "plantedSeq": 1,
+    "resolvedSeq": 18,
+    "clueText": "潮汐图书馆涨潮时整个沉在水下，只露出屋顶那盏不灭的绿灯。",
+    "revealText": "涨潮前温关掉大部分的灯，只留那一盏——那盏绿灯是为下一个翻开书的人留的。"
+  },
+  {
+    "id": "fs_authors",
+    "title": "没有作者的书",
+    "plantedSeq": 6,
+    "resolvedSeq": 22,
+    "clueText": "女孩问：这些书为什么都没有作者？温说：它们不是被写出来的，是被留下来的。",
+    "revealText": "很多年后孩子翻到一本没有作者的书，纸页已经泛黄——它们确实是被一代代读者留下来的。"
+  },
+  {
+    "id": "fs_ship",
+    "title": "不会来的船",
+    "plantedSeq": 8,
+    "resolvedSeq": 24,
+    "clueText": "女孩翻开的那本书上只有一句话：有人在等一艘不会来的船。",
+    "revealText": "很多年后孩子看到那行铅笔字，和下面歪歪扭扭的两个字：别等了。"
+  },
+  {
+    "id": "fs_echo",
+    "title": "回音之约",
+    "plantedSeq": 12,
+    "resolvedSeq": 22,
+    "clueText": "温对女孩说：你是今天第一个划线的人，所以你会收到回音——等你读到最后一页的时候。",
+    "revealText": "很多年后，一个孩子翻到这本没有作者的书，看见泛黄的纸页上那行铅笔字——女孩那道线真的等来了回音。"
+  },
+  {
+    "id": "fs_board",
+    "title": "留在阅览室的画板",
+    "plantedSeq": 17,
+    "resolvedSeq": 999,
+    "clueText": "女孩把画着绿灯的画板留在阅览室，温把它挂在了潮水够不着的最高架子上。",
+    "revealText": "（预留：画板后来是否被下一个读者取下——本书正文尚未揭晓。）"
+  }
+]

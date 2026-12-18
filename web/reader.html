@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BookBud · 纸感伴读</title>
+<link rel="stylesheet" href="/web/reader.css">
+</head>
+<body>
+
+<!-- ══ 书架 ══ -->
+<div class="shelf" id="shelf">
+  <div class="shelf-head">
+    <h1>书架<span class="shelf-sub">BookBud 纸感伴读</span></h1>
+    <span class="imp-btn" id="imp-btn">＋ 导入 EPUB / TXT</span>
+  </div>
+  <div class="shelf-grid" id="shelf-grid"><div class="empty-tip">加载中…</div></div>
+  <input type="file" id="imp-file" accept=".epub,.txt" style="display:none">
+</div>
+
+<!-- ══ 书籍面板 ══ -->
+<div class="overlay" id="overlay-book">
+  <div class="panel">
+    <div class="panel-head">
+      <img id="bk-cover" src="" alt="" onerror="this.style.visibility='hidden'">
+      <div>
+        <div class="bk-title" id="bk-title"></div>
+        <div class="bk-meta" id="bk-meta"></div>
+      </div>
+    </div>
+    <div class="panel-btns">
+      <button id="bk-toc-btn">目录</button>
+      <button id="bk-mark-btn">书签</button>
+      <button class="primary" id="bk-read-btn">继续阅读</button>
+    </div>
+    <div class="tabs" id="bk-tabs">
+      <span class="on" data-f="all">全部</span>
+      <span data-f="human">我的</span>
+      <span data-f="ai">书友</span>
+      <span class="sort" id="bk-sort">按时间 ⇅</span>
+    </div>
+    <div class="panel-list" id="bk-list"></div>
+  </div>
+</div>
+
+<!-- ══ 阅读界面 ══ -->
+<div class="reader" id="reader">
+  <div class="reader-body">
+    <div class="reader-main" id="reader-main">
+      <!-- 顶部功能栏仅归属左侧阅读区（绝对定位于 .reader-main 内），绝不越界遮挡右侧 .side-panel -->
+      <div class="reader-top" id="reader-top">
+        <div class="r-back" id="r-back" title="返回书架">‹</div>
+        <div class="r-title" id="r-title">未打开书籍</div>
+        <div class="cursor-bar">
+          <div class="cursor-info" id="cursor-info">
+            <span class="ci-label" id="ci-main">AI 阅读进度</span>
+            <span class="ci-pct" id="ci-pct">0%</span>
+            <span class="ci-state auto" id="ci-state">自动跟随</span>
+          </div>
+          <div class="cursor-slider-wrap">
+            <input type="range" class="cursor-slider" id="cursor-slider" min="0" max="0" value="0" step="1" title="拖动调整 AI 阅读进度（不跳转正文）">
+          </div>
+          <button class="resync-btn" id="resync-btn" style="display:none" disabled title="恢复自动跟随阅读进度">恢复同步</button>
+          <button class="resync-btn" id="side-reopen-btn" style="display:none" title="展开右侧伴读面板">⟨ 伴读面板</button>
+          <button class="resync-btn" id="theme-btn" title="阅读设置">设置</button>
+          <div class="r-mark" id="r-mark" title="书签">&#x2691;&#xFE0E;</div>
+        </div>
+      </div>
+
+      <div class="reader-viewport" id="r-viewport">
+        <div class="reader-flow" id="r-flow"></div>
+      </div>
+      <div class="reader-foot">
+        <span id="r-foot"></span>
+      </div>
+      <div class="rbar" id="rbar">
+        <button id="rb-prev">上一章</button>
+        <button id="rb-toc">目录</button>
+        <button id="rb-set">设置</button>
+        <button id="rb-next">下一章</button>
+      </div>
+
+      <!-- 网易云音乐风格「回到当前进度」圆形悬浮定位按钮：点击聊天引用胶囊/图谱跳转后浮现 -->
+      <button type="button" class="return-pos-btn" id="return-pos-btn" title="回到刚才读到的位置" aria-label="回到刚才读到的位置">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
+          <circle cx="12" cy="12" r="2.4" fill="currentColor"></circle>
+          <path d="M12 1.6v3.4M12 19v3.4M1.6 12h3.4M19 12h3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+        </svg>
+        <span class="return-pos-tip">回到刚才读到的位置</span>
+      </button>
+    </div>
+
+    <div class="side-resizer" id="side-resizer" title="拖动调宽右侧面板"></div>
+
+    <aside class="side-panel" id="side-panel">
+      <div class="side-head">
+        <div class="side-tabs">
+          <button class="side-tab on" data-tab="chat">AI 书友伴读</button>
+          <button class="side-tab" data-tab="graph">人物关系图谱</button>
+        </div>
+        <button class="side-tool" id="persona-btn" title="AI 书友人格">🎭 人格</button>
+        <button class="side-tool" id="llm-config-btn" title="配置大模型">⚙ 设置</button>
+        <button class="side-tool" id="side-collapse-btn" title="折叠右侧面板">⟩</button>
+      </div>
+      <div class="side-body">
+        <!-- Tab 1：AI 书友伴读窗 -->
+        <div class="tab-pane on" id="pane-chat">
+          <div class="chat-log" id="chat-log"></div>
+          <div class="chat-input-bar">
+            <div class="chat-input-row">
+              <textarea id="chat-input" rows="1" placeholder="问问书友：这一页讲了什么？那个人是谁？"></textarea>
+              <button class="chat-send" id="chat-send">发送</button>
+            </div>
+            <div class="chat-meta">
+              <span class="chat-meta-left"><span id="chat-status">正在连接…</span><span id="chat-persona" class="chat-persona" title="当前书友人格"></span></span>
+              <span id="chat-clear" style="cursor:pointer">清空对话</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2：动态人物关系图谱 -->
+        <div class="tab-pane" id="pane-graph">
+          <div class="graph-wrap">
+            <div class="graph-canvas" id="graph-canvas"></div>
+            <div class="graph-empty" id="graph-empty" style="display:none"></div>
+            <div class="graph-hint" id="graph-hint">拖动「认知进度锁」看人物与关系逐步解锁</div>
+            <div class="entity-card" id="entity-card"></div>
+            <div class="foreshadows" id="foreshadows">
+              <div class="fs-head" id="fs-head"><span><b>当前伏笔</b> <span id="fs-count"></span></span><span id="fs-toggle">展开 ▾</span></div>
+              <div class="fs-list" id="fs-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- ══ 划线批注弹层 ══ -->
+<div class="sheet-mask" id="sheet-mask"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-quote" id="sheet-quote"></div>
+  <div class="sheet-comments" id="sheet-comments"></div>
+  <div class="sheet-input">
+    <textarea id="sheet-text" rows="1" placeholder="写点什么…"></textarea>
+    <button id="sheet-send">发送</button>
+  </div>
+  <div class="sheet-jump" id="sheet-jump" style="display:none">↩ 跳转到原文</div>
+</div>
+
+<!-- ══ 目录弹层 ══ -->
+<div class="sheet" id="sheet-toc">
+  <div class="toc-head">目录</div>
+  <div class="toc-list" id="toc-list"></div>
+</div>
+
+<!-- ══ 高能短评浮层（仅弹浮层，不联动聊天窗）══ -->
+<div class="hl-pop" id="hl-pop">
+  <span class="hl-pop-close" id="hl-pop-close">✕</span>
+  <div class="hl-pop-head">
+    <span class="hl-pop-lv lv1" id="hl-pop-lv" data-level="1" aria-label="共鸣度 1/3"><i class="hl-lv-cell on" data-filled="1" aria-hidden="true"></i><i class="hl-lv-cell" data-filled="0" aria-hidden="true"></i><i class="hl-lv-cell" data-filled="0" aria-hidden="true"></i></span>
+    <span id="hl-pop-title">书友随评</span>
+  </div>
+  <div class="hl-pop-comment" id="hl-pop-comment"></div>
+  <div class="hl-pop-tag" id="hl-pop-tag"></div>
+  <!-- 与 #anno-pop 同款纸感风格的评论流 + 输入框：可像读者批注一样直接回复书友随评 -->
+  <div class="hl-pop-thread" id="hl-pop-thread">
+    <div class="anno-pop-comments" id="hl-pop-comments"></div>
+    <div class="anno-pop-chat" id="hl-pop-chat">
+      <div class="anno-pop-chat-row">
+        <input type="text" id="hl-pop-input" placeholder="回复书友，或写下你的看法…" autocomplete="off">
+        <button type="button" class="anno-pop-send" id="hl-pop-send">发送</button>
+      </div>
+      <div class="anno-pop-chat-meta">
+        <span class="anno-pop-hint">划选随评文字可右键复制/评论</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 读者人工批注浮层（鼠标移入 .seg/.bub 直接弹出；内嵌批注风格聊天区）══ -->
+<div class="anno-pop" id="anno-pop" role="dialog" aria-label="批注卡片">
+  <span class="anno-pop-close" id="anno-pop-close">✕</span>
+  <div class="anno-pop-head">
+    <span class="anno-pop-quote-mark">“</span>
+    <span class="anno-pop-title">我的批注</span>
+  </div>
+  <div class="anno-pop-quote" id="anno-pop-quote"></div>
+  <div class="anno-pop-comments" id="anno-pop-comments"></div>
+  <div class="anno-pop-chat" id="anno-pop-chat">
+    <div class="anno-pop-chat-row">
+      <input type="text" id="anno-pop-input" placeholder="写点笔记，或和书友聊聊这句…" autocomplete="off">
+      <button type="button" class="anno-pop-send" id="anno-pop-send">发送</button>
+    </div>
+    <div class="anno-pop-chat-meta">
+      <label class="anno-pop-ask"><input type="checkbox" id="anno-pop-ask" checked> 同时问书友</label>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 划选文本右键菜单：复制 / 批注 ══ -->
+<div class="sel-menu" id="sel-menu" role="menu">
+  <button type="button" class="sel-menu-item" id="sel-copy" data-action="copy" role="menuitem">复制</button>
+  <button type="button" class="sel-menu-item" id="sel-annotate" data-action="annotate" role="menuitem">批注</button>
+  <button type="button" class="sel-menu-item" id="sel-comment" data-action="comment" role="menuitem" style="display:none">评论</button>
+</div>
+
+<!-- ══ LLM 配置弹窗 ══ -->
+<div class="dlg-mask" id="llm-dlg">
+  <div class="dlg">
+    <div class="dlg-title">AI 书友 · 大模型设置 <span class="x" id="llm-close">✕</span></div>
+    <div class="dlg-status mock" id="llm-status">当前模式：Mock 演示模式</div>
+    <div class="dlg-field"><label>Base URL（OpenAI 兼容端点，如 https://api.deepseek.com/v1）</label><input id="llm-base" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off"></div>
+    <div class="dlg-field"><label>API Key（仅保存在本机 data/config.json）</label><input id="llm-key" type="password" placeholder="留空则沿用 .env / 现有配置" autocomplete="off"></div>
+    <div class="dlg-field"><label for="llm-model">Model</label>
+      <div class="model-row">
+        <input id="llm-model" type="text" placeholder="deepseek-chat" autocomplete="off">
+        <button type="button" id="llm-fetch-models">获取可用模型</button>
+      </div>
+      <select id="llm-picker" hidden aria-label="可用模型"></select>
+    </div>
+    <div class="dlg-test-row">
+      <button type="button" id="llm-test">测试连接</button>
+      <span class="dlg-test-result" id="llm-test-result"></span>
+    </div>
+    <div class="dlg-tip">未配置 Key 时自动使用内置 Mock 演示模式（基于已读正文与知识库生成带引用的答复），断网也能完整演示。UI 配置优先于 .env。</div>
+    <div class="dlg-btns">
+      <button id="llm-clear">清空本地配置</button>
+      <button id="llm-cancel">取消</button>
+      <button class="pri" id="llm-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 设置弹窗（护眼主题 / 阅读模式 / 字号 / 行距）══ -->
+<div class="dlg-mask" id="theme-dlg">
+  <div class="dlg">
+    <div class="dlg-title">设置 <span class="x" id="theme-close">✕</span></div>
+    <div class="theme-choices" id="theme-choices">
+      <div class="theme-choice" data-theme="warm"><div class="theme-swatch warm"></div>暖宣纸</div>
+      <div class="theme-choice" data-theme="parchment"><div class="theme-swatch parchment"></div>羊皮纸</div>
+      <div class="theme-choice" data-theme="ink"><div class="theme-swatch ink"></div>深墨灰</div>
+    </div>
+    <div class="set-row"><span>阅读模式</span>
+      <div class="mode-choices" id="mode-choices">
+        <button type="button" class="mode-choice" data-mode="paged">分页翻页</button>
+        <button type="button" class="mode-choice" data-mode="scroll">竖直滚动</button>
+      </div>
+    </div>
+    <div class="set-row"><span>字号</span>
+      <div class="stepper"><button id="fs-dec">−</button><span class="val" id="fs-val"></span><button id="fs-inc">＋</button></div>
+    </div>
+    <div class="set-row"><span>行距</span>
+      <div class="stepper"><button id="lh-dec">−</button><span class="val" id="lh-val"></span><button id="lh-inc">＋</button></div>
+    </div>
+    <div class="dlg-tip" style="margin-top:8px">分页模式支持键盘方向键 / 鼠标左右点击 / 滚轮翻页；竖直模式类似文档连续下滑阅读。翻页心跳仅更新本地进度（0 Token）。</div>
+    <div class="dlg-btns"><button class="pri" id="theme-ok">好了</button></div>
+  </div>
+</div>
+
+<!-- ══ AI 书友人格弹窗（人格卡片列表 + 导入 Markdown 人格卡片）══ -->
+<div class="dlg-mask" id="persona-dlg">
+  <div class="dlg dlg-wide">
+    <div class="dlg-title">AI 书友 · 人格卡片 <span class="x" id="persona-close">✕</span></div>
+    <div class="dlg-status mock" id="persona-status">当前人格：默认书友</div>
+    <div class="persona-list" id="persona-list"><div class="empty-tip">加载中…</div></div>
+    <div class="persona-import">
+      <div class="persona-import-head">导入人格卡片（Markdown / TXT）</div>
+      <div class="persona-file-row">
+        <button type="button" id="persona-file-btn" class="persona-file-btn">选择 .md / .txt 文件</button>
+        <span id="persona-file-name" class="persona-file-name">未选择文件</span>
+        <input type="file" id="persona-file" accept=".md,.markdown,.txt,text/markdown,text/plain" style="display:none">
+      </div>
+      <input id="persona-name" type="text" placeholder="可选：自定义人格名称（留空自动从卡片中解析）" autocomplete="off">
+      <textarea id="persona-content" rows="5" placeholder="或直接粘贴 Markdown 人格卡片文本，例如「## 人格代号：…」…"></textarea>
+      <div class="dlg-tip">导入后会立即写入本机 data/personas/ 并默认切换为当前书友人格；内置人格不可删除。</div>
+      <div class="dlg-btns">
+        <button id="persona-cancel">取消</button>
+        <button class="pri" id="persona-import-btn">导入并启用</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<link rel="prefetch" href="/vendor/echarts.min.js" as="script">
+<script src="/web/graph.js"></script>
+<script src="/web/reader.js"></script>
+</body>
+</html>

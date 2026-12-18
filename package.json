@@ -1,0 +1,82 @@
+{
+  "name": "bookbud",
+  "version": "1.0.0",
+  "author": "BookBud Team",
+  "description": "BookBud 纸感伴读：防剧透伴读 Agent + 动态人物关系图谱 + Electron 桌面壳（基于 read-along 二次开发）",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node server.js",
+    "desktop": "electron .",
+    "import": "node import-book.js",
+    "dist:win": "electron-builder --win portable",
+    "dist:win:zip": "electron-builder --win zip",
+    "test": "node tests/acceptance.test.js && node tests/ui.e2e.test.js && node tests/electron.smoke.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "adm-zip": "^0.5.18",
+    "echarts": "^5.5.1",
+    "fast-xml-parser": "^5.9.3",
+    "html-to-text": "^10.0.0"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3",
+    "jsdom": "^25.0.1"
+  },
+  "build": {
+    "appId": "com.bookbud.reader",
+    "productName": "BookBud",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "lib/**/*",
+      "web/**/*",
+      "vendor/**/*",
+      "samples/**/*",
+      "server.js",
+      "import-book.js",
+      "package.json",
+      "!node_modules/electron/**/*",
+      "!dist/**/*",
+      "!tests/**/*",
+      "!data/metrics/**/*",
+      "!data/chat/**/*",
+      "!data/highlights/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "data/books",
+        "to": "data/books"
+      },
+      {
+        "from": "data/knowledge",
+        "to": "data/knowledge"
+      },
+      {
+        "from": "data/memory",
+        "to": "data/memory"
+      },
+      {
+        "from": "data/personas",
+        "to": "data/personas"
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "requestedExecutionLevel": "asInvoker",
+      "target": [
+        "zip",
+        "portable"
+      ]
+    },
+    "portable": {
+      "artifactName": "BookBud-${version}-portable.exe"
+    }
+  }
+}
