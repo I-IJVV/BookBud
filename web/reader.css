@@ -461,6 +461,8 @@ button { cursor: pointer; }
 .annos-list { flex: 1; overflow-y: auto; padding: 10px 12px 14px; }
 .annos-list .anno-item:hover { border-color: var(--accent); }
 .annos-list .empty-tip { padding: 24px 6px; line-height: 1.8; }
+.anno-item.friend-highlight { border-left: 3px solid var(--ai); }
+.anno-friend-comment { margin-bottom: 6px; font-size: 12.5px; line-height: 1.65; color: var(--text-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ── 弹窗（LLM 配置 / 主题 / 设置）── */
 .dlg-mask { position: fixed; inset: 0; background: var(--mask); display: none; align-items: center; justify-content: center; z-index: 75; }

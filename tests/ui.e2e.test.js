@@ -20,6 +20,15 @@ for (const sub of ["books", "knowledge", "memory", "personas"]) {
   fs.cpSync(path.join(ROOT, "data", sub), path.join(TMP_DATA, sub), { recursive: true });
 }
 for (const sub of ["metrics", "chat", "highlights", "annotations", "bookmarks"]) fs.mkdirSync(path.join(TMP_DATA, sub), { recursive: true });
+// 预置一条书友随评缓存（等效于之前 Live 阅读缓存），用于验证「书友」筛选与点击定位
+const tideCh1 = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "books", "tide", "chapters", "1.json"), "utf8"));
+const friendQuote = tideCh1.paragraphs[1].slice(0, 22);
+fs.mkdirSync(path.join(TMP_DATA, "highlights", "tide"), { recursive: true });
+fs.writeFileSync(path.join(TMP_DATA, "highlights", "tide", "ch_1.json"), JSON.stringify({
+  version: 3, bookId: "tide", chapterIdx: 1, chapterTitle: tideCh1.title,
+  generatedAt: "2026-12-19T00:00:00.000Z", mode: "live", until: 5,
+  highlights: [{ seq: 5, level: 3, quote: friendQuote, startOff: 0, endOff: friendQuote.length, comment: "这句话把潮汐和时间的尺度写得很克制。", tag: "时间的尺度", unlockSeq: 5 }],
+}));
 process.env.BOOKBUD_DATA_DIR = TMP_DATA;
 delete process.env.LLM_API_KEY;
 process.env.BOOKBUD_FORCE_MOCK = "1";
@@ -731,6 +740,19 @@ async function main() {
     document.querySelector("#sheet-mask").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await sleep(50);
     assert.ok(!document.querySelector("#sheet").classList.contains("open"));
+    // 「书友」筛选展示缓存的書友随评，点击跳转原文并弹出短评浮层
+    document.querySelector('#pane-annos .annos-filter button[data-f="ai"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(60);
+    const friendItems = [...document.querySelectorAll("#pane-annos .anno-item.friend-highlight")];
+    assert.ok(friendItems.length >= 1, "「书友」筛选应展示缓存的書友随评");
+    const friendItem = friendItems.find((el) => el.textContent.includes("时间的尺度"));
+    assert.ok(friendItem, "书友批注卡片应展示缓存的随评标签：" + friendItems.map((el) => el.textContent).join(" | "));
+    assert.ok(friendItem.textContent.includes("潮汐和时间的尺度"), "书友批注卡片应展示随评内容");
+    friendItem.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await waitFor(() => document.querySelector("#hl-pop").classList.contains("open"), 4000, "点击书友批注打开短评浮层");
+    assert.ok(/第二章/.test(document.querySelector("#r-title").textContent), "点击书友批注应跳转到对应章节");
+    document.querySelector("#hl-pop-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(50);
     // 恢复全部筛选与 AI 伴读页，避免影响后续用例
     document.querySelector('#pane-annos .annos-filter button[data-f="all"]').click();
     document.querySelector('.side-tab[data-tab="chat"]').click();

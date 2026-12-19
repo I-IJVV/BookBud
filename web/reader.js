@@ -27,6 +27,7 @@
     manifest: null,
     chapters: {},
     annos: [],
+    friendHighlights: [],
     marks: [],
     ch: 0,
     page: 0,
@@ -307,6 +308,7 @@
     R.book = book;
     R.chapters = {};
     R.annos = [];
+    R.friendHighlights = [];
     R.marks = [];
     R.manifest = null;
     renderAnnoPane();
@@ -332,7 +334,7 @@
       R.book.lastOpenedAt = detail.lastOpenedAt;
       R.book.totalReadMs = detail.totalReadMs;
       R.annos = annos.annotations || [];
-      renderAnnoPane();
+      applyFriendHighlights(annos.friendHighlights || []);
       if (resume) return continueReading();
       refreshBookMeta();
       renderBookList();
@@ -353,6 +355,153 @@
     return a.comments && a.comments.length ? a.comments[a.comments.length - 1].createdAt : (a.createdAt || "");
   }
 
+  function friendCap() {
+    var bookFurthest = R.book && Number.isInteger(R.book.furthestSeq) ? R.book.furthestSeq : null;
+    if (!reader.classList.contains("open")) return bookFurthest == null ? Infinity : bookFurthest;
+    var m = window.BBManager;
+    if (!m || typeof m.mode !== "function") return R.cursorSeq;
+    if (m.mode() === "off") return Infinity;
+    var f = typeof m.furthest === "function" ? m.furthest() : R.furthestSeq;
+    if (!Number.isFinite(f)) f = R.furthestSeq;
+    return m.mode() === "furthest" ? f : Math.min(R.cursorSeq, f);
+  }
+
+  function applyFriendHighlightsToMap(list) {
+    (list || []).forEach(function (h) {
+      var ch = Number(h.chapterIdx);
+      if (!Number.isInteger(ch)) return;
+      var arr = R.highlights[ch];
+      if (!Array.isArray(arr)) {
+        arr = [];
+        arr.scannedTo = 0;
+        R.highlights[ch] = arr;
+      }
+      var exists = arr.some(function (x) {
+        return Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff);
+      });
+      if (!exists) arr.push(Object.assign({ ch: ch }, h));
+    });
+  }
+
+  function applyFriendHighlights(list) {
+    R.friendHighlights = Array.isArray(list) ? list.slice() : [];
+    applyFriendHighlightsToMap(R.friendHighlights);
+    renderAnnoPane();
+    if (overlayBook.classList.contains("open")) renderBookList();
+  }
+
+  function collectFriendHighlights() {
+    var map = new Map();
+    function add(h, fallbackChapter) {
+      if (!h) return;
+      var seq = Number(h.seq);
+      if (!Number.isInteger(seq) || seq < 0) return;
+      var quote = String(h.quote || "").trim();
+      var comment = String(h.comment || "").trim();
+      if (!quote || !comment) return;
+      var startOff = Number(h.startOff), endOff = Number(h.endOff);
+      if (!Number.isInteger(startOff) || startOff < 0) startOff = 0;
+      if (!Number.isInteger(endOff) || endOff <= startOff) endOff = startOff + quote.length;
+      var chapterIdx = Number(h.chapterIdx);
+      if (!Number.isInteger(chapterIdx)) chapterIdx = Number(h.ch);
+      if (!Number.isInteger(chapterIdx)) chapterIdx = Number(fallbackChapter);
+      if (!Number.isInteger(chapterIdx)) {
+        var ch = seqToChapter(seq);
+        chapterIdx = ch ? ch.idx : 0;
+      }
+      var key = chapterIdx + ":" + seq + ":" + startOff + ":" + endOff;
+      if (map.has(key)) return;
+      var unlock = Number(h.unlockSeq);
+      if (!Number.isInteger(unlock)) unlock = seq;
+      map.set(key, {
+        id: "hl_" + chapterIdx + "_" + seq + "_" + startOff + "_" + endOff,
+        chapterIdx: chapterIdx,
+        seq: seq,
+        startOff: startOff,
+        endOff: endOff,
+        quote: quote,
+        comment: comment,
+        tag: String(h.tag || "书友随评").trim() || "书友随评",
+        level: [1, 2, 3].indexOf(Number(h.level)) >= 0 ? Number(h.level) : 1,
+        unlockSeq: unlock,
+        createdAt: typeof h.createdAt === "string" ? h.createdAt : (typeof h.generatedAt === "string" ? h.generatedAt : "")
+      });
+    }
+    (R.friendHighlights || []).forEach(function (h) { add(h, h.chapterIdx); });
+    Object.keys(R.highlights || {}).forEach(function (k) {
+      var list = R.highlights[k];
+      if (Array.isArray(list)) list.forEach(function (h) { add(h, Number(k)); });
+    });
+    var cap = friendCap();
+    return Array.from(map.values()).filter(function (h) { return h.seq <= cap && h.unlockSeq <= cap; });
+  }
+
+  function friendAnnoFromHighlight(h) {
+    return {
+      id: h.id,
+      virtualHighlight: true,
+      createdBy: "ai",
+      fromHighlight: true,
+      seq: h.seq,
+      startOff: h.startOff,
+      endOff: h.endOff,
+      quote: h.quote,
+      tag: h.tag,
+      level: h.level,
+      chapterIdx: h.chapterIdx,
+      createdAt: h.createdAt,
+      comments: [{ id: h.id + "_c", author: "ai", text: h.comment, createdAt: h.createdAt }]
+    };
+  }
+
+  function sameHighlightAnno(a, h) {
+    if (!a || !a.fromHighlight || Number(a.seq) !== Number(h.seq)) return false;
+    var as = Number(a.startOff), ae = Number(a.endOff);
+    if (!Number.isInteger(as) || !Number.isInteger(ae)) return true;
+    return as < h.endOff && ae > h.startOff;
+  }
+
+  function isFriendAnno(a) {
+    return Boolean(a && (a.createdBy === "ai" || a.virtualHighlight || a.fromHighlight));
+  }
+
+  function allDisplayAnnos() {
+    var real = R.annos || [];
+    var virtuals = collectFriendHighlights()
+      .filter(function (h) { return !real.some(function (a) { return sameHighlightAnno(a, h); }); })
+      .map(friendAnnoFromHighlight);
+    return real.concat(virtuals);
+  }
+
+  function filteredDisplayAnnos(all) {
+    var list = (all || []).slice();
+    if (R.filter === "human") list = list.filter(function (a) { return a.createdBy === "human"; });
+    else if (R.filter === "ai") list = list.filter(isFriendAnno);
+    if (R.sort === "time") list.sort(function (a, b) { return String(annoLastAt(b) || "").localeCompare(String(annoLastAt(a) || "")); });
+    else list.sort(function (a, b) { return Number(a.seq) - Number(b.seq) || Number(a.startOff) - Number(b.startOff); });
+    return list;
+  }
+
+  function annoEmptyText(every) {
+    if (!every.length) return "还没有批注或书友随评：正文划选文字后右键「批注」，或阅读时生成书友随评";
+    if (R.filter === "ai") return "当前进度还没有书友批注";
+    if (R.filter === "human") return "还没有我的批注，在正文中划选文字后右键选择「批注」";
+    return "这个筛选下还没有批注";
+  }
+
+  function annoItemHtml(a) {
+    if (a.virtualHighlight) {
+      return '<div class="anno-item friend-highlight" data-kind="highlight" data-id="' + esc(a.id) + '">' +
+        '<div class="anno-quote">' + esc(a.quote) + '</div>' +
+        '<div class="anno-friend-comment">' + esc(a.comments && a.comments[0] ? a.comments[0].text : "") + '</div>' +
+        '<div class="anno-sub"><span class="who-ai">书友</span><span>' + esc(a.tag || "书友随评") + '</span></div></div>';
+    }
+    return '<div class="anno-item" data-id="' + esc(a.id) + '">' +
+      '<div class="anno-quote">' + esc(a.quote) + '</div>' +
+      '<div class="anno-sub"><span class="who-' + a.createdBy + '">' + (a.createdBy === "human" ? "我" : "书友") + '</span>' +
+      '<span>' + fmtTime(annoLastAt(a)) + '</span><span>' + ((a.comments && a.comments.length) || 0) + '条</span></div></div>';
+  }
+
   function renderBookList() {
     var list = $("bk-list");
     if (R.panelMode === "toc") {
@@ -371,27 +520,17 @@
       }).join("");
       return;
     }
-    var annos = R.annos.slice();
-    if (R.filter !== "all") annos = annos.filter(function (a) { return a.createdBy === R.filter; });
-    if (R.sort === "time") annos.sort(function (a, b) { return annoLastAt(b).localeCompare(annoLastAt(a)); });
-    else annos.sort(function (a, b) { return a.seq - b.seq || a.startOff - b.startOff; });
-    if (!annos.length) { list.innerHTML = '<div class="empty-tip">还没有划线批注，在正文中划选文字后右键选择「批注」</div>'; return; }
-    list.innerHTML = annos.map(function (a) {
-      return '<div class="anno-item" data-id="' + a.id + '">' +
-        '<div class="anno-quote">' + esc(a.quote) + '</div>' +
-        '<div class="anno-sub"><span class="who-' + a.createdBy + '">' + (a.createdBy === "human" ? "我" : "书友") + '</span>' +
-        '<span>' + fmtTime(annoLastAt(a)) + '</span><span>' + a.comments.length + '条</span></div></div>';
-    }).join("");
+    var every = allDisplayAnnos();
+    var annos = filteredDisplayAnnos(every);
+    if (!annos.length) { list.innerHTML = '<div class="empty-tip">' + esc(annoEmptyText(every)) + '</div>'; return; }
+    list.innerHTML = annos.map(annoItemHtml).join("");
   }
 
   function renderAnnoPane() {
     var pane = $("pane-annos");
     if (!pane) return;
-    var all = R.annos || [];
-    var annos = all.slice();
-    if (R.filter !== "all") annos = annos.filter(function (a) { return a.createdBy === R.filter; });
-    if (R.sort === "time") annos.sort(function (a, b) { return annoLastAt(b).localeCompare(annoLastAt(a)); });
-    else annos.sort(function (a, b) { return a.seq - b.seq || a.startOff - b.startOff; });
+    var every = allDisplayAnnos();
+    var annos = filteredDisplayAnnos(every);
     function filterBtn(value, label) {
       return '<button type="button" data-f="' + value + '" class="' + (R.filter === value ? "on" : "") + '">' + label + '</button>';
     }
@@ -402,12 +541,7 @@
         '<button type="button" id="annos-sort" title="切换排序">' + (R.sort === "time" ? "按时间 ⇅" : "按原文 ⇅") + '</button>' +
       '</div>' +
       '<div class="annos-list">' +
-        (annos.length ? annos.map(function (a) {
-          return '<div class="anno-item" data-id="' + esc(a.id) + '">' +
-            '<div class="anno-quote">' + esc(a.quote) + '</div>' +
-            '<div class="anno-sub"><span class="who-' + a.createdBy + '">' + (a.createdBy === "human" ? "我" : "书友") + '</span>' +
-            '<span>' + fmtTime(annoLastAt(a)) + '</span><span>' + ((a.comments && a.comments.length) || 0) + '条</span></div></div>';
-        }).join("") : '<div class="empty-tip">' + (all.length ? "这个筛选下还没有批注" : "还没有划线批注，在正文中划选文字后右键选择「批注」") + '</div>') +
+        (annos.length ? annos.map(annoItemHtml).join("") : '<div class="empty-tip">' + esc(annoEmptyText(every)) + '</div>') +
       '</div>';
     syncAnnoFilterTabs();
   }
@@ -450,10 +584,41 @@
     if (mark) { enterReader(Number(mark.dataset.ch), Number(mark.dataset.seq)); return; }
     var item = e.target.closest(".anno-item");
     if (item) {
-      var anno = R.annos.find(function (a) { return a.id === item.dataset.id; });
+      if (item.dataset.kind === "highlight") {
+        var highlight = findFriendHighlight(item.dataset.id);
+        if (highlight) openFriendHighlight(highlight);
+        return;
+      }
+      var anno = (R.annos || []).find(function (a) { return a.id === item.dataset.id; });
       if (anno) openSheet("detail", anno, { jump: true });
     }
   });
+
+  function findFriendHighlight(id) {
+    return collectFriendHighlights().find(function (h) { return h.id === id; }) || null;
+  }
+
+  async function openFriendHighlight(h) {
+    if (!h || !R.book) return;
+    overlayBook.classList.remove("open");
+    var ch = seqToChapter(h.seq);
+    var chIdx = Number.isInteger(h.chapterIdx) ? h.chapterIdx : (ch ? ch.idx : 0);
+    var arr = R.highlights[chIdx];
+    if (!Array.isArray(arr)) { arr = []; arr.scannedTo = 0; R.highlights[chIdx] = arr; }
+    if (!arr.some(function (x) { return Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff); })) {
+      arr.push(Object.assign({ ch: chIdx }, h));
+    }
+    if (reader.classList.contains("open")) await jumpToSeq(h.seq, chIdx);
+    else await enterReader(chIdx, h.seq);
+    var mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
+    if (!mark && R.ch === chIdx && R.chapters[chIdx] && reader.classList.contains("open")) {
+      relayout(currentParaRange());
+      mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
+    }
+    if (!mark) { toast("已跳转到书友批注所在位置"); return; }
+    hideAnnoPop(true);
+    showHlPop(mark, h.seq);
+  }
 
   (function initAnnoPane() {
     var pane = $("pane-annos");
@@ -474,6 +639,11 @@
       }
       var item = e.target.closest(".anno-item");
       if (item) {
+        if (item.dataset.kind === "highlight") {
+          var highlight = findFriendHighlight(item.dataset.id);
+          if (highlight) openFriendHighlight(highlight);
+          return;
+        }
         var anno = (R.annos || []).find(function (a) { return a.id === item.dataset.id; });
         if (anno) openSheet("detail", anno, { jump: true });
       }
@@ -808,7 +978,9 @@
     overlayBook.classList.remove("open");
     reader.classList.add("open");
     // 若进入的是另一本书（例如直接切换后进入），同样先清空随评/进度/图谱缓存，杜绝串书
+    var savedFriendHighlights = (R.friendHighlights || []).slice();
     if (!R.book || R.book.bookId !== R.stateBookId) resetBookState();
+    if (savedFriendHighlights.length) applyFriendHighlightsToMap(savedFriendHighlights);
     // 若书籍详情尚未加载完（用户快速点击「继续阅读」），先补齐 manifest，避免进度锁/高能扫描拿不到段落总数
     if (!R.manifest && R.book) {
       try {
@@ -1710,6 +1882,8 @@
       });
       if (pending !== R.highlightsLoading) return;
       R.highlights[chapterIdx] = (res.highlights || []).map(function (h) { return Object.assign({ ch: chapterIdx }, h); });
+      renderAnnoPane();
+      if (overlayBook.classList.contains("open")) renderBookList();
     } catch (e) {
       if (pending !== R.highlightsLoading) return;
       R.highlights[chapterIdx] = [];
@@ -3018,6 +3192,8 @@
     try {
       var res = await apiGet("/annotations/" + R.book.bookId);
       R.annos = res.annotations || [];
+      R.friendHighlights = Array.isArray(res.friendHighlights) ? res.friendHighlights : [];
+      applyFriendHighlightsToMap(R.friendHighlights);
       renderAnnoPane();
       if (opts.rerender && reader.classList.contains("open")) {
         var keep = R.page;

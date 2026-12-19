@@ -450,7 +450,10 @@ async function handleApi(req, res, url, p) {
 
   // ── 批注 / 书签 ──
   if (req.method === "GET" && (m = p.match(/^\/api\/annotations\/([\w-]+)$/))) {
-    return send(res, 200, { annotations: store.readAnnotations(m[1]) });
+    return send(res, 200, {
+      annotations: store.readAnnotations(m[1]),
+      friendHighlights: highlightsLib.listCachedHighlights(m[1]),
+    });
   }
   if (req.method === "POST" && p === "/api/annotations") {
     const out = createAnnotation(await readBody(req));
