@@ -708,6 +708,34 @@ async function main() {
     assert.ok((json.annotations || []).some((a) => a.quote === quoted), "跨段选区保存后后端应有对应批注");
     sel.removeAllRanges();
   });
+  await test("右侧「批注」页展示当前书批注，可按作者筛选并打开批注详情", async () => {
+    const tab = document.querySelector('.side-tab[data-tab="annos"]');
+    assert.ok(tab, "应存在批注页签");
+    assert.strictEqual(tab.textContent.trim(), "批注");
+    tab.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await waitFor(() => document.querySelector("#pane-annos").classList.contains("on"), 2000, "批注页签激活");
+    await waitFor(() => document.querySelectorAll("#pane-annos .anno-item").length >= 2, 4000, "批注列表渲染");
+    assert.ok(document.querySelector("#pane-annos #annos-count").textContent.includes("条"), "应显示批注数量");
+    const quote = document.querySelector("#pane-annos .anno-item .anno-quote").textContent;
+    assert.ok(quote.length > 0, "批注卡片应展示划词原文");
+    const humanBtn = document.querySelector('#pane-annos .annos-filter button[data-f="human"]');
+    assert.ok(humanBtn, "应提供「我的」筛选项");
+    humanBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(40);
+    assert.ok(document.querySelector('#pane-annos .annos-filter button[data-f="human"]').classList.contains("on"), "「我的」筛选项应处于选中状态");
+    assert.ok(document.querySelectorAll("#pane-annos .anno-item .who-human").length >= 1, "筛选后应只展示我的批注");
+    document.querySelector("#pane-annos .anno-item").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(80);
+    assert.ok(document.querySelector("#sheet").classList.contains("open"), "点击批注应打开批注详情");
+    assert.ok(document.querySelector("#sheet-quote").textContent.length > 0, "批注详情应展示引文");
+    document.querySelector("#sheet-mask").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(50);
+    assert.ok(!document.querySelector("#sheet").classList.contains("open"));
+    // 恢复全部筛选与 AI 伴读页，避免影响后续用例
+    document.querySelector('#pane-annos .annos-filter button[data-f="all"]').click();
+    document.querySelector('.side-tab[data-tab="chat"]').click();
+    await sleep(40);
+  });
 
   console.log("\n[UI-7] 「设置」按钮与弹窗命名统一（原「主题」改名）");
   await test("#theme-btn 文案为「设置」且 title=阅读设置，弹窗标题为「设置」", async () => {
@@ -831,6 +859,18 @@ async function main() {
   });
 
   console.log("\n[UI-9] AI 书友人格：主设置入口 / 弹窗 / 预置老书虫 / 粘贴导入 / 一键切换 / Esc 关闭");
+  await test("聊天占位文案为「问问书友：」，点击人格图标/名称打开人格切换弹窗", async () => {
+    assert.strictEqual(document.querySelector("#chat-input").getAttribute("placeholder"), "问问书友：");
+    await waitFor(() => document.querySelector("#chat-persona").textContent.trim() === "默认书友", 4000, "当前人格名称渲染");
+    const personaEl = document.querySelector("#chat-persona");
+    assert.ok(personaEl.getAttribute("title").includes("点击切换"), "人格入口应提示可点击切换");
+    personaEl.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await waitFor(() => document.querySelector("#persona-dlg").classList.contains("open"), 3000, "点击人格图标打开切换弹窗");
+    await waitFor(() => document.querySelectorAll("#persona-list .persona-item").length >= 2, 4000, "人格列表渲染");
+    document.querySelector("#persona-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(60);
+    assert.ok(!document.querySelector("#persona-dlg").classList.contains("open"), "关闭后回到阅读器");
+  });
   await test("人格与模型设置入口位于主设置弹窗内，聊天栏底部显示当前人格名称", async () => {
     const btn = document.querySelector("#persona-btn");
     assert.ok(btn, "应存在 #persona-btn");

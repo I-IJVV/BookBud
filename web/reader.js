@@ -226,7 +226,7 @@
           '已读 ' + (b.progressPct || 0) + '% · 划批 ' + (b.annotationCount || 0) + ' 条' +
           (b.lastPos ? '<br>上次停在第 ' + ((b.lastPos.chapter || 0) + 1) + ' 章' : '') +
           (b.totalReadMs ? '<br>累计 ' + fmtDur(b.totalReadMs) : '') +
-          '</div></div><button class="book-more" aria-label="书籍详情与目录">⋯</button></div>';
+          '</div></div><button class="book-more" title="书籍详情、目录与我的批注" aria-label="书籍详情、目录与我的批注">⋯</button></div>';
       }).join("");
     } catch (e) {
       grid.innerHTML = '<div class="empty-tip">加载失败：' + esc(e.message) + '</div>';
@@ -309,6 +309,7 @@
     R.annos = [];
     R.marks = [];
     R.manifest = null;
+    renderAnnoPane();
     updateCursorUi();
     $("bk-cover").src = coverUrl(book);
     $("bk-title").textContent = book.title;
@@ -331,6 +332,7 @@
       R.book.lastOpenedAt = detail.lastOpenedAt;
       R.book.totalReadMs = detail.totalReadMs;
       R.annos = annos.annotations || [];
+      renderAnnoPane();
       if (resume) return continueReading();
       refreshBookMeta();
       renderBookList();
@@ -348,7 +350,7 @@
   }
 
   function annoLastAt(a) {
-    return a.comments.length ? a.comments[a.comments.length - 1].createdAt : a.createdAt;
+    return a.comments && a.comments.length ? a.comments[a.comments.length - 1].createdAt : (a.createdAt || "");
   }
 
   function renderBookList() {
@@ -373,7 +375,7 @@
     if (R.filter !== "all") annos = annos.filter(function (a) { return a.createdBy === R.filter; });
     if (R.sort === "time") annos.sort(function (a, b) { return annoLastAt(b).localeCompare(annoLastAt(a)); });
     else annos.sort(function (a, b) { return a.seq - b.seq || a.startOff - b.startOff; });
-    if (!annos.length) { list.innerHTML = '<div class="empty-tip">还没有划线批注，点正文右上角 ✎ 开始</div>'; return; }
+    if (!annos.length) { list.innerHTML = '<div class="empty-tip">还没有划线批注，在正文中划选文字后右键选择「批注」</div>'; return; }
     list.innerHTML = annos.map(function (a) {
       return '<div class="anno-item" data-id="' + a.id + '">' +
         '<div class="anno-quote">' + esc(a.quote) + '</div>' +
@@ -382,12 +384,47 @@
     }).join("");
   }
 
+  function renderAnnoPane() {
+    var pane = $("pane-annos");
+    if (!pane) return;
+    var all = R.annos || [];
+    var annos = all.slice();
+    if (R.filter !== "all") annos = annos.filter(function (a) { return a.createdBy === R.filter; });
+    if (R.sort === "time") annos.sort(function (a, b) { return annoLastAt(b).localeCompare(annoLastAt(a)); });
+    else annos.sort(function (a, b) { return a.seq - b.seq || a.startOff - b.startOff; });
+    function filterBtn(value, label) {
+      return '<button type="button" data-f="' + value + '" class="' + (R.filter === value ? "on" : "") + '">' + label + '</button>';
+    }
+    pane.innerHTML =
+      '<div class="annos-head">' +
+        '<b>我的批注 <span id="annos-count">' + annos.length + ' 条</span></b>' +
+        '<div class="annos-filter" role="group" aria-label="按作者筛选">' + filterBtn("all", "全部") + filterBtn("human", "我的") + filterBtn("ai", "书友") + '</div>' +
+        '<button type="button" id="annos-sort" title="切换排序">' + (R.sort === "time" ? "按时间 ⇅" : "按原文 ⇅") + '</button>' +
+      '</div>' +
+      '<div class="annos-list">' +
+        (annos.length ? annos.map(function (a) {
+          return '<div class="anno-item" data-id="' + esc(a.id) + '">' +
+            '<div class="anno-quote">' + esc(a.quote) + '</div>' +
+            '<div class="anno-sub"><span class="who-' + a.createdBy + '">' + (a.createdBy === "human" ? "我" : "书友") + '</span>' +
+            '<span>' + fmtTime(annoLastAt(a)) + '</span><span>' + ((a.comments && a.comments.length) || 0) + '条</span></div></div>';
+        }).join("") : '<div class="empty-tip">' + (all.length ? "这个筛选下还没有批注" : "还没有划线批注，在正文中划选文字后右键选择「批注」") + '</div>') +
+      '</div>';
+    syncAnnoFilterTabs();
+  }
+
+  function syncAnnoFilterTabs() {
+    document.querySelectorAll("#bk-tabs span[data-f]").forEach(function (s) {
+      s.classList.toggle("on", s.dataset.f === R.filter);
+    });
+  }
+
   $("bk-tabs").addEventListener("click", function (e) {
     var t = e.target;
     if (t.id === "bk-sort") {
       R.sort = R.sort === "time" ? "pos" : "time";
       t.textContent = R.sort === "time" ? "按时间 ⇅" : "按原文 ⇅";
       renderBookList();
+      if (reader.classList.contains("open")) renderAnnoPane();
       return;
     }
     if (t.dataset.f) {
@@ -395,6 +432,7 @@
       document.querySelectorAll("#bk-tabs span[data-f]").forEach(function (s) { s.classList.toggle("on", s === t); });
       R.panelMode = "annos";
       renderBookList();
+      if (reader.classList.contains("open")) renderAnnoPane();
     }
   });
   $("bk-toc-btn").addEventListener("click", function () { R.panelMode = R.panelMode === "toc" ? "annos" : "toc"; renderBookList(); });
@@ -416,6 +454,31 @@
       if (anno) openSheet("detail", anno, { jump: true });
     }
   });
+
+  (function initAnnoPane() {
+    var pane = $("pane-annos");
+    if (!pane) return;
+    pane.addEventListener("click", function (e) {
+      var filter = e.target.closest(".annos-filter button[data-f]");
+      if (filter) {
+        R.filter = filter.dataset.f;
+        renderAnnoPane();
+        if (overlayBook.classList.contains("open")) renderBookList();
+        return;
+      }
+      if (e.target.closest("#annos-sort")) {
+        R.sort = R.sort === "time" ? "pos" : "time";
+        renderAnnoPane();
+        if (overlayBook.classList.contains("open")) renderBookList();
+        return;
+      }
+      var item = e.target.closest(".anno-item");
+      if (item) {
+        var anno = (R.annos || []).find(function (a) { return a.id === item.dataset.id; });
+        if (anno) openSheet("detail", anno, { jump: true });
+      }
+    });
+  })();
   overlayBook.addEventListener("click", function (e) { if (e.target === overlayBook) overlayBook.classList.remove("open"); });
 
   /* ══════════ 认知进度锁（cursorSeq）：自动跟随 / 手动锁定 ══════════ */
@@ -646,7 +709,7 @@
         }).catch(function () {
           $("graph-hint").textContent = "离线 ECharts 加载失败（/vendor/echarts.min.js）";
         });
-      } else if(tab.dataset.tab==="clues"){ renderForeshadows(); } else {
+      } else if(tab.dataset.tab==="clues"){ renderForeshadows(); } else if(tab.dataset.tab==="annos"){ renderAnnoPane(); } else {
         scrollChatToBottom();
       }
     });
@@ -774,6 +837,7 @@
     loadChatHistory();
     updateCursorUi();
     loadKnowledge();
+    renderAnnoPane();
   }
 
   async function showChapter(chIdx, seq) {
@@ -2501,7 +2565,7 @@
     if (!el) return;
     var p = activePersona();
     el.textContent = p ? p.name : "";
-    el.title = p ? "当前书友人格：" + p.name + (p.summary ? " · " + p.summary : "") : "当前书友人格";
+    el.title = p ? "点击切换书友人格 · 当前：" + p.name + (p.summary ? " · " + p.summary : "") : "点击切换书友人格";
     var st = $("persona-status");
     if (st) st.textContent = "当前人格：" + (p ? p.name : "默认书友");
   }
@@ -2774,6 +2838,12 @@
   /* ── 人格弹窗事件 ── */
 
   if ($("persona-btn")) $("persona-btn").addEventListener("click", openPersonaDlg);
+  if ($("chat-persona")) {
+    $("chat-persona").addEventListener("click", openPersonaDlg);
+    $("chat-persona").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPersonaDlg(); }
+    });
+  }
   if ($("persona-close")) $("persona-close").addEventListener("click", function () { $("persona-dlg").classList.remove("open"); });
   if ($("persona-cancel")) $("persona-cancel").addEventListener("click", function () { $("persona-dlg").classList.remove("open"); });
   if ($("persona-dlg")) $("persona-dlg").addEventListener("click", function (e) { if (e.target === $("persona-dlg")) $("persona-dlg").classList.remove("open"); });
@@ -2948,6 +3018,7 @@
     try {
       var res = await apiGet("/annotations/" + R.book.bookId);
       R.annos = res.annotations || [];
+      renderAnnoPane();
       if (opts.rerender && reader.classList.contains("open")) {
         var keep = R.page;
         renderChapterHtml(R.chapters[R.ch]);

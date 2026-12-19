@@ -101,6 +101,7 @@
           <button class="side-tab on" data-tab="chat">AI 伴读</button>
           <button class="side-tab" data-tab="graph">人物图谱</button>
           <button class="side-tab" data-tab="clues">伏笔</button>
+          <button class="side-tab" data-tab="annos">批注</button>
         </div>
         <button class="side-tool" id="side-collapse-btn" title="折叠右侧面板">⟩</button>
       </div>
@@ -110,17 +111,18 @@
           <div class="chat-log" id="chat-log"></div>
           <div class="chat-input-bar">
             <div class="chat-input-row">
-              <textarea id="chat-input" rows="1" placeholder="问问书友：这一页讲了什么？那个人是谁？"></textarea>
+              <textarea id="chat-input" rows="1" placeholder="问问书友："></textarea>
               <button class="chat-send" id="chat-send">发送</button>
             </div>
             <div class="chat-meta">
-              <span class="chat-meta-left"><span id="chat-status">正在连接…</span><span id="chat-persona" class="chat-persona" title="当前书友人格"></span></span>
+              <span class="chat-meta-left"><span id="chat-status">正在连接…</span><span id="chat-persona" class="chat-persona" role="button" tabindex="0" title="点击切换书友人格"></span></span>
               <span id="chat-clear" style="cursor:pointer">清空对话</span>
             </div>
           </div>
         </div>
 
         <div class="tab-pane" id="pane-clues"></div>
+        <div class="tab-pane" id="pane-annos"></div>
         <!-- Tab 2：动态人物关系图谱 -->
         <div class="tab-pane" id="pane-graph">
           <div class="graph-wrap">

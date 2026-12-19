@@ -22,6 +22,8 @@ async function verify() {
   click('[data-book-id="tide"]');
   await wait(()=>q("#r-flow p"),"reading");
   await sleep(260);
+  const tabsBox=q(".side-tabs");
+  if(!q('.side-tab[data-tab="annos"]') || tabsBox.scrollWidth>tabsBox.clientWidth+1) throw Error("annotation tab layout");
   click('[data-tab="graph"]');
   await wait(()=>q("#graph-canvas canvas"),"render");
   if (q("#at-full") || q("#at-play")) throw Error("legacy controls");
@@ -108,7 +110,10 @@ async function verify() {
   reopen.click();
   await sleep(280);
   if(q("#side-panel").classList.contains("collapsed") || reopen.style.display!=="none") throw Error("reopen action");
-  return "PASS: real ECharts render, expand, progress cap, chapter sync, clues, profile, 1/2 degree, rewind, return, collapse, lookup, resize, reopen";
+  click('[data-tab="annos"]');
+  await sleep(100);
+  if(!q("#pane-annos.on .annos-head")) throw Error("annotation pane");
+  return "PASS: real ECharts render, expand, progress cap, chapter sync, clues, profile, 1/2 degree, rewind, return, collapse, lookup, resize, reopen, annos";
 }
 app.whenReady().then(async()=>{
   const server=await require("../server").startServer({port:0,quiet:true});
