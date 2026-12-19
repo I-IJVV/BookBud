@@ -653,7 +653,8 @@ async function handleApi(req, res, url, p) {
         chapterIdx: body.chapterIdx,
         cursorSeq: body.cursorSeq,
         force: body.force === true,
-        allowCloud: body.allowCloud !== false,
+        // 默认禁止上传云端：只有前端明确确认本书已启用 AI（BBManager.allowed()）才允许 Live。
+        allowCloud: body.allowCloud === true,
       });
       return send(res, 200, result);
     } catch (error) {

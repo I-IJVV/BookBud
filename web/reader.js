@@ -631,7 +631,7 @@
         mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
       }
       if (!mark) { toast("已跳转到书友批注所在位置"); return; }
-      if (isScrollMode() && mark.scrollIntoView) mark.scrollIntoView({ block: "center" });
+      if (isScrollMode() && mark.scrollIntoView) mark.scrollIntoView({ behavior: "instant", block: "center" });
       hideAnnoPop(true);
       showHlPop(mark, h.seq);
     } finally {
@@ -773,7 +773,11 @@
     renderChat();
     rerenderBubblesForCursor();
     renderAnnoPane();
-    hideHlPop();
+    if (!R.suppressHlScrollHide) hideHlPop();
+    else if (R.hlPopSeq !== null && $("hl-pop").classList.contains("open")) {
+      var anchor = rFlow.querySelector('.hl-mark[data-seq="' + R.hlPopSeq + '"]');
+      if (anchor) positionPopAvoidingAnchor($("hl-pop"), anchor);
+    }
     hideAnnoPop(true);
   }
 
@@ -1038,7 +1042,7 @@
     renderAnnoPane();
   }
 
-  async function showChapter(chIdx, seq) {
+  async function showChapter(chIdx, seq, opts) {
     var ch;
     try {
       ch = await loadChapter(chIdx);
@@ -1054,7 +1058,7 @@
       if (Number.isInteger(seq)) {
         var targetIdx = Math.max(0, Math.min(ch.paragraphs.length - 1, seq - ch.baseSeq));
         var targetEl = rFlow.querySelector('p[data-i="' + targetIdx + '"]');
-        if (targetEl && targetEl.scrollIntoView) targetEl.scrollIntoView({ block: "start" });
+        if (targetEl && targetEl.scrollIntoView) targetEl.scrollIntoView(opts && opts.instant ? { behavior: "instant", block: "start" } : { block: "start" });
       }
       updateScrollProgress({ sendPageBeat: true });
     } else {
@@ -2600,7 +2604,7 @@
     if (leaving && !(R.returnPos && !isAtReturnPos())) saveReturnPos();
     R.jumping = true;
     try {
-      if (chIdx !== R.ch || !R.chapters[chIdx]) await showChapter(chIdx, seq);
+      if (chIdx !== R.ch || !R.chapters[chIdx]) await showChapter(chIdx, seq, opts);
       if (R.ch === chIdx) gotoSeqPage(seq, opts);
     } finally {
       R.jumping = false;
@@ -2690,7 +2694,7 @@
     var paraIdx = Math.max(0, Math.min(ch.paragraphs.length - 1, seq - ch.baseSeq));
     var p = rFlow.querySelector('p[data-i="' + paraIdx + '"]');
     if (isScrollMode()) {
-      if (p && p.scrollIntoView) p.scrollIntoView(opts && opts.instant ? { block: "center" } : { behavior: "smooth", block: "center" });
+      if (p && p.scrollIntoView) p.scrollIntoView(opts && opts.instant ? { behavior: "instant", block: "center" } : { behavior: "smooth", block: "center" });
       updateScrollProgress({ sendPageBeat: false });
     } else {
       var page = R.paraPages[paraIdx] ? R.paraPages[paraIdx].start : 0;

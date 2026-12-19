@@ -768,6 +768,7 @@ async function main() {
     await sleep(80);
     assert.ok(document.querySelector("#hl-pop").classList.contains("open"), "点击书友随评后的程序化滚动不得立刻关闭短评浮层");
     await sleep(700);
+    assert.ok(document.querySelector("#hl-pop").classList.contains("open"), "滚动进度在保护期内刷新 cursorSeq 时不得关闭目标短评浮层");
     document.querySelector("#r-viewport").dispatchEvent(new window.Event("scroll", { bubbles: true }));
     await sleep(80);
     assert.ok(!document.querySelector("#hl-pop").classList.contains("open"), "保护期结束后用户滚动应正常关闭短评浮层");

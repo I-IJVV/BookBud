@@ -632,6 +632,27 @@ async function main() {
     assert.ok(/opts && opts\.instant/.test(js), "点击随评跳转应使用即时滚动，避免平滑滚动把刚打开的浮层关掉");
     assert.ok(/if \(R\.hlPopSeq !== null && !R\.suppressHlScrollHide\) hideHlPop\(\)/.test(js), "程序化跳转触发的滚动不得立刻关闭目标短评浮层");
   });
+  await test("随评安全过滤在生成缓存、接口返回与批注列表读取三处保持一致", async () => {
+    const cacheFile = path.join(TMP_DATA, "highlights", "tide", "ch_0.json");
+    fs.writeFileSync(cacheFile, JSON.stringify({
+      version: 3, bookId: "tide", chapterIdx: 0, chapterTitle: "第一章 潮汐图书馆",
+      generatedAt: "2026-12-19T00:00:00.000Z", mode: "mock", until: 3,
+      highlights: [
+        { seq: 1, level: 2, quote: "潮汐图书馆", startOff: 0, endOff: 5, comment: "这里提前提到了后面的孩子", tag: "未来", unlockSeq: 1 },
+        { seq: 2, level: 2, quote: "管理员", startOff: 0, endOff: 3, comment: "安全评论", tag: "安全", unlockSeq: 2 },
+      ],
+    }));
+    const list = await get("/api/annotations/tide");
+    assert.strictEqual(list.status, 200);
+    const fh = list.json.friendHighlights || [];
+    assert.ok(!fh.some((h) => String(h.comment || "").includes("孩子")), "批注列表不得泄漏被正文过滤的未来称呼评论");
+    assert.ok(fh.some((h) => h.comment === "安全评论"), "安全评论仍应出现在批注列表");
+    const api = await post("/api/highlights", { bookId: "tide", chapterIdx: 0, cursorSeq: 3 });
+    assert.strictEqual(api.status, 200);
+    assert.ok(!api.json.highlights.some((h) => String(h.comment || "").includes("孩子")), "接口返回不得包含剧透评论");
+    const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+    assert.ok(!cached.highlights.some((h) => String(h.comment || "").includes("孩子")), "旧缓存读取路径同样应过滤");
+  });
   await test("目录/版权页/纯列表章跳过高能扫描（返回空数组，不给目录加段评）", async () => {
     const { isNonStoryChapter, mockScanChapter } = require(path.join(ROOT, "lib", "highlights.js"));
     const catalogCh = {
@@ -1383,7 +1404,11 @@ async function main() {
       assert.strictEqual(ai.json.fallbackFromLive, true, "ai-reply 降级应带 fallbackFromLive=true");
       assert.ok(typeof ai.json.llmError === "string" && ai.json.llmError.length > 0, "ai-reply 应带具体 llmError");
       // 高能段评 live 失败同样透传 llmError + fallbackFromLive（不再静默吞错）
-      const hl = await post("/api/highlights", { bookId: "tide", chapterIdx: 4, cursorSeq: 26, force: true });
+      const hlNoAllow = await post("/api/highlights", { bookId: "tide", chapterIdx: 3, cursorSeq: 26, force: true });
+      assert.strictEqual(hlNoAllow.status, 200);
+      assert.strictEqual(hlNoAllow.json.mode, "mock", "未显式确认 allowCloud=true 时默认不得调用云端模型");
+      assert.ok(!hlNoAllow.json.fallbackFromLive, "默认本地生成不应触发 Live 失败降级");
+      const hl = await post("/api/highlights", { bookId: "tide", chapterIdx: 4, cursorSeq: 26, force: true, allowCloud: true });
       assert.strictEqual(hl.status, 200, JSON.stringify(hl.json));
       assert.strictEqual(hl.json.fallbackFromLive, true, "高能扫描降级应带 fallbackFromLive=true");
       assert.ok(typeof hl.json.llmError === "string" && /LLM HTTP|fetch|ECONN|connect|socket/i.test(hl.json.llmError), "高能扫描应带具体 llmError：" + hl.json.llmError);
