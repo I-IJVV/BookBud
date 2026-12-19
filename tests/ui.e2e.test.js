@@ -752,13 +752,34 @@ async function main() {
     const friendItem = friendItems.find((el) => el.textContent.includes("时间的尺度"));
     assert.ok(friendItem, "书友批注卡片应展示缓存的随评标签：" + friendItems.map((el) => el.textContent).join(" | "));
     assert.ok(friendItem.textContent.includes("潮汐和时间的尺度"), "书友批注卡片应展示随评内容");
+    // 切到竖直滚动模式，验证点击书友随评后程序化滚动不会立刻收起浮层
+    document.querySelector("#theme-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(40);
+    document.querySelector('#mode-choices .mode-choice[data-mode="scroll"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(80);
+    document.querySelector("#theme-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(40);
     friendItem.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await waitFor(() => document.querySelector("#hl-pop").classList.contains("open"), 4000, "点击书友批注打开短评浮层");
     assert.ok(/第二章/.test(document.querySelector("#r-title").textContent), "点击书友批注应跳转到对应章节");
     assert.ok(document.querySelector('#r-flow .hl-mark[data-seq="5"]'), "跳转后应渲染目标书友随评的荧光笔划，而不是被旧 unlockSeq 挡住");
     assert.ok(/seq 5/.test(document.querySelector("#hl-pop-tag").textContent), "应打开目标书友随评的短评浮层");
-    document.querySelector("#hl-pop-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-    await sleep(50);
+    document.querySelector("#r-viewport").dispatchEvent(new window.Event("scroll", { bubbles: true }));
+    await sleep(80);
+    assert.ok(document.querySelector("#hl-pop").classList.contains("open"), "点击书友随评后的程序化滚动不得立刻关闭短评浮层");
+    await sleep(700);
+    document.querySelector("#r-viewport").dispatchEvent(new window.Event("scroll", { bubbles: true }));
+    await sleep(80);
+    assert.ok(!document.querySelector("#hl-pop").classList.contains("open"), "保护期结束后用户滚动应正常关闭短评浮层");
+    const jsNow = fs.readFileSync(path.join(ROOT, "web", "reader.js"), "utf8");
+    assert.ok(/suppressHlScrollHide/.test(jsNow) && /opts && opts\.instant/.test(jsNow), "应保护点击随评后的程序化滚动，避免浮层被 scroll 监听立即关闭");
+    // 切回分页模式，保持后续用例环境
+    document.querySelector("#theme-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(40);
+    document.querySelector('#mode-choices .mode-choice[data-mode="paged"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(80);
+    document.querySelector("#theme-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    await sleep(40);
     // 恢复全部筛选与 AI 伴读页，避免影响后续用例
     document.querySelector('#pane-annos .annos-filter button[data-f="all"]').click();
     document.querySelector('.side-tab[data-tab="chat"]').click();

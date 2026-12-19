@@ -625,9 +625,12 @@ async function main() {
     const js = fs.readFileSync(path.join(ROOT, "web", "reader.js"), "utf8");
     const reqFn = js.slice(js.indexOf("function requestHighlights"), js.indexOf("function rerenderBubblesForCursor"));
     assert.ok(/cursorSeq:\s*maxSeq\(\)/.test(reqFn), "请求整章扫描而非仅扫当前页");
-    assert.ok(!/BBManager/.test(reqFn) && !/scannedTo/.test(reqFn), "随评扫描应恢复合并前行为，不再被授权状态或增量游标挡住");
+    assert.ok(/allowCloud:\s*window\.BBManager \? Boolean\(window\.BBManager\.allowed\(\)\) : true/.test(reqFn), "应按当前书云端授权状态决定是否允许上传");
+    assert.ok(!/scannedTo/.test(reqFn) && !/!window\.BBManager\.allowed\(\)/.test(reqFn), "随评扫描不应被旧增量游标或提前 return 挡住");
     const hmapFn = js.slice(js.indexOf("function highlightMapFor"), js.indexOf("function renderChapterHtml"));
     assert.ok(!/unlockSeq/.test(hmapFn), "高能荧光笔可见性只按 seq <= cursorSeq，不被旧 unlockSeq 挡住");
+    assert.ok(/opts && opts\.instant/.test(js), "点击随评跳转应使用即时滚动，避免平滑滚动把刚打开的浮层关掉");
+    assert.ok(/if \(R\.hlPopSeq !== null && !R\.suppressHlScrollHide\) hideHlPop\(\)/.test(js), "程序化跳转触发的滚动不得立刻关闭目标短评浮层");
   });
   await test("目录/版权页/纯列表章跳过高能扫描（返回空数组，不给目录加段评）", async () => {
     const { isNonStoryChapter, mockScanChapter } = require(path.join(ROOT, "lib", "highlights.js"));
@@ -768,10 +771,11 @@ async function main() {
     process.env.BOOKBUD_FORCE_MOCK = "0";
     const blocked = await post("/api/chat",{bookId:"tide",message:"test"});
     assert.equal(blocked.status,403);
-    // 随读高能段评恢复合并前行为：不等待云端上传协议，即使 live 失败也自动降级 Mock
+    // 随读高能段评恢复合并前整章生成：未同意上传协议时走完整本地 Mock，不上传正文也不弹窗
     const preConsentHighlights = await post("/api/highlights", { bookId: "tide", chapterIdx: 4, cursorSeq: 26, force: true });
     assert.strictEqual(preConsentHighlights.status, 200, "高能段评不应被云端上传协议拦截");
-    assert.strictEqual(preConsentHighlights.json.fallbackFromLive, true, "live 失败应自动降级 Mock");
+    assert.strictEqual(preConsentHighlights.json.mode, "mock", "未同意协议时应走完整本地 Mock 而不是尝试云端");
+    assert.ok(!preConsentHighlights.json.fallbackFromLive, "未授权本地生成不应伪装成 Live 失败");
     assert.ok(Array.isArray(preConsentHighlights.json.highlights) && preConsentHighlights.json.highlights.length >= 1);
     assert.equal((await post("/api/consent",{baseUrl:"http://127.0.0.1:1/v1",accepted:true})).status,200);
     const r = await post("/api/chat", { bookId: "tide", message: "温是谁？", cursorSeq: 6, persist: false });

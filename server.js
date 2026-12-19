@@ -653,6 +653,7 @@ async function handleApi(req, res, url, p) {
         chapterIdx: body.chapterIdx,
         cursorSeq: body.cursorSeq,
         force: body.force === true,
+        allowCloud: body.allowCloud !== false,
       });
       return send(res, 200, result);
     } catch (error) {

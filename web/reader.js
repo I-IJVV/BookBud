@@ -63,6 +63,9 @@
     hlHoverTimer: null,
     hlHideTimer: null,
     hlPinned: false,
+    // 从书友随评跳转到原文时，程序化滚动产生的 scroll 事件不得立即收起目标浮层
+    suppressHlScrollHide: false,
+    hlScrollGuardTimer: null,
     // 批注浮层（鼠标移入 .seg / .bub 直接弹出；内嵌批注聊天）
     annoPopId: null,
     annoHoverTimer: null,
@@ -276,6 +279,8 @@
     R.hlPopSeq = null;
     R.hlPopAnnoId = null;
     R.hlPinned = false;
+    R.suppressHlScrollHide = false;
+    if (R.hlScrollGuardTimer) { clearTimeout(R.hlScrollGuardTimer); R.hlScrollGuardTimer = null; }
     if (R.hlHoverTimer) { clearTimeout(R.hlHoverTimer); R.hlHoverTimer = null; }
     if (R.hlHideTimer) { clearTimeout(R.hlHideTimer); R.hlHideTimer = null; }
     R.annoPopId = null;
@@ -511,6 +516,8 @@
   function renderAnnoPane() {
     var pane = $("pane-annos");
     if (!pane) return;
+    var oldList = pane.querySelector(".annos-list");
+    var oldScroll = oldList ? oldList.scrollTop : 0;
     var every = allDisplayAnnos();
     var annos = filteredDisplayAnnos(every);
     function filterBtn(value, label) {
@@ -525,6 +532,8 @@
       '<div class="annos-list">' +
         (annos.length ? annos.map(annoItemHtml).join("") : '<div class="empty-tip">' + esc(annoEmptyText(every)) + '</div>') +
       '</div>';
+    var newList = pane.querySelector(".annos-list");
+    if (newList && oldScroll) newList.scrollTop = oldScroll;
     syncAnnoFilterTabs();
   }
 
@@ -585,28 +594,53 @@
     overlayBook.classList.remove("open");
     var ch = seqToChapter(h.seq);
     var chIdx = Number.isInteger(h.chapterIdx) ? h.chapterIdx : (ch ? ch.idx : 0);
-    var arr = R.highlights[chIdx];
-    if (!Array.isArray(arr)) { arr = []; arr.__prefill = true; R.highlights[chIdx] = arr; }
-    if (!arr.some(function (x) { return Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff); })) {
-      arr.push(Object.assign({ ch: chIdx }, h));
-    }
-    if (R.lockMode === "manual") R.lockMode = "auto";
-    if (reader.classList.contains("open")) await jumpToSeq(h.seq, chIdx);
-    else await enterReader(chIdx, h.seq);
-    var mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
-    if (!mark && R.ch === chIdx && R.chapters[chIdx] && reader.classList.contains("open")) {
-      if (R.cursorSeq < Number(h.seq)) {
-        R.cursorSeq = Math.min(maxSeq(), Number(h.seq));
-        updateCursorUi();
-        refreshCursorDependents();
+    R.suppressHlScrollHide = true;
+    if (R.hlScrollGuardTimer) { clearTimeout(R.hlScrollGuardTimer); R.hlScrollGuardTimer = null; }
+    try {
+      var arr = R.highlights[chIdx];
+      if (!Array.isArray(arr)) { arr = []; arr.__prefill = true; R.highlights[chIdx] = arr; }
+      // 同段同位置若已有旧内容，以本次主动点击的随评为准，不让后台扫描覆盖用户正在看的短评。
+      var sameSpan = arr.filter(function (x) {
+        return Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff);
+      });
+      if (!sameSpan.some(function (x) {
+        return String(x.comment || "") === String(h.comment || "") && String(x.tag || "") === String(h.tag || "");
+      })) {
+        if (sameSpan.length) {
+          arr = arr.filter(function (x) {
+            return !(Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff));
+          });
+          R.highlights[chIdx] = arr;
+        }
+        arr.push(Object.assign({ ch: chIdx }, h));
       }
-      relayout(currentParaRange());
-      mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
+      if (R.lockMode === "manual") R.lockMode = "auto";
+      if (reader.classList.contains("open")) await jumpToSeq(h.seq, chIdx, { instant: true });
+      else await enterReader(chIdx, h.seq);
+      if (R.ch === chIdx && R.chapters[chIdx] && reader.classList.contains("open")) {
+        rerenderBubblesForCursor();
+      }
+      var mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
+      if (!mark && R.ch === chIdx && R.chapters[chIdx] && reader.classList.contains("open")) {
+        if (R.cursorSeq < Number(h.seq)) {
+          R.cursorSeq = Math.min(maxSeq(), Number(h.seq));
+          updateCursorUi();
+          refreshCursorDependents();
+        }
+        relayout(currentParaRange());
+        mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
+      }
+      if (!mark) { toast("已跳转到书友批注所在位置"); return; }
+      if (isScrollMode() && mark.scrollIntoView) mark.scrollIntoView({ block: "center" });
+      hideAnnoPop(true);
+      showHlPop(mark, h.seq);
+    } finally {
+      // 等程序化滚动产生的 scroll 事件处理完再恢复“滚动关闭浮层”，用户主动滚动仍会正常收起。
+      R.hlScrollGuardTimer = setTimeout(function () {
+        R.hlScrollGuardTimer = null;
+        R.suppressHlScrollHide = false;
+      }, 600);
     }
-    if (!mark) { toast("已跳转到书友批注所在位置"); return; }
-    if (isScrollMode() && mark.scrollIntoView) mark.scrollIntoView({ block: "center" });
-    hideAnnoPop(true);
-    showHlPop(mark, h.seq);
   }
 
   (function initAnnoPane() {
@@ -1590,7 +1624,7 @@
   var scrollSyncTimer = null;
   rViewport.addEventListener("scroll", function () {
     if (R.resizing || !reader.classList.contains("open") || !isScrollMode()) return;
-    if (R.hlPopSeq !== null) hideHlPop();
+    if (R.hlPopSeq !== null && !R.suppressHlScrollHide) hideHlPop();
     if (scrollSyncTimer) return;
     scrollSyncTimer = setTimeout(function () {
       scrollSyncTimer = null;
@@ -1863,16 +1897,23 @@
           bookId: R.book.bookId,
           chapterIdx: chapterIdx,
           cursorSeq: maxSeq(),
+          allowCloud: window.BBManager ? Boolean(window.BBManager.allowed()) : true,
         });
         if (pending !== R.highlightsLoading) return [];
         var prefilled = R.highlights[chapterIdx] && R.highlights[chapterIdx].__prefill ? R.highlights[chapterIdx] : [];
         var fresh = (res.highlights || []).map(function (h) { return Object.assign({ ch: chapterIdx }, h); });
-        prefilled.forEach(function (old) {
-          if (!fresh.some(function (x) {
+        if (prefilled.length) {
+          fresh = fresh.filter(function (x) {
+            return !prefilled.some(function (old) {
+              return Number(old.seq) === Number(x.seq) && Number(old.startOff) === Number(x.startOff) && Number(old.endOff) === Number(x.endOff);
+            });
+          });
+        }
+        R.highlights[chapterIdx] = fresh.concat(prefilled.filter(function (old) {
+          return !fresh.some(function (x) {
             return Number(x.seq) === Number(old.seq) && Number(x.startOff) === Number(old.startOff) && Number(x.endOff) === Number(old.endOff);
-          })) fresh.push(old);
-        });
-        R.highlights[chapterIdx] = fresh;
+          });
+        }));
       } catch (e) {
         if (pending !== R.highlightsLoading) return [];
         if (!Array.isArray(R.highlights[chapterIdx])) R.highlights[chapterIdx] = [];
@@ -2546,7 +2587,7 @@
     jumpToSeq(Number(pill.dataset.seq), Number(pill.dataset.ch));
   });
 
-  async function jumpToSeq(seq, chHint) {
+  async function jumpToSeq(seq, chHint, opts) {
     if (!R.manifest) return;
     var chIdx = Number.isInteger(chHint) ? chHint : (seqToChapter(seq) ? seqToChapter(seq).idx : 0);
     // 跳转离开当前阅读位置前先快照 R.returnPos（章节 + 当前屏起始段 + 页码 + scrollTop）：
@@ -2560,7 +2601,7 @@
     R.jumping = true;
     try {
       if (chIdx !== R.ch || !R.chapters[chIdx]) await showChapter(chIdx, seq);
-      if (R.ch === chIdx) gotoSeqPage(seq);
+      if (R.ch === chIdx) gotoSeqPage(seq, opts);
     } finally {
       R.jumping = false;
     }
@@ -2643,13 +2684,13 @@
     toast("已回到刚才读到的位置");
   }
 
-  function gotoSeqPage(seq) {
+  function gotoSeqPage(seq, opts) {
     var ch = R.chapters[R.ch];
     if (!ch) return;
     var paraIdx = Math.max(0, Math.min(ch.paragraphs.length - 1, seq - ch.baseSeq));
     var p = rFlow.querySelector('p[data-i="' + paraIdx + '"]');
     if (isScrollMode()) {
-      if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (p && p.scrollIntoView) p.scrollIntoView(opts && opts.instant ? { block: "center" } : { behavior: "smooth", block: "center" });
       updateScrollProgress({ sendPageBeat: false });
     } else {
       var page = R.paraPages[paraIdx] ? R.paraPages[paraIdx].start : 0;
@@ -3190,8 +3231,11 @@
 
   async function refreshAnnos(opts) {
     opts = opts || {};
+    var bookId = R.book && R.book.bookId;
+    if (!bookId) return;
     try {
-      var res = await apiGet("/annotations/" + R.book.bookId);
+      var res = await apiGet("/annotations/" + bookId);
+      if (!R.book || R.book.bookId !== bookId) return;
       R.annos = res.annotations || [];
       R.friendHighlights = Array.isArray(res.friendHighlights) ? res.friendHighlights : [];
       renderAnnoPane();
