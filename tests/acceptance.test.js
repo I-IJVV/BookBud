@@ -631,6 +631,7 @@ async function main() {
     assert.ok(!/unlockSeq/.test(hmapFn), "高能荧光笔可见性只按 seq <= cursorSeq，不被旧 unlockSeq 挡住");
     assert.ok(/opts && opts\.instant/.test(js), "点击随评跳转应使用即时滚动，避免平滑滚动把刚打开的浮层关掉");
     assert.ok(/if \(R\.hlPopSeq !== null && !R\.suppressHlScrollHide\) hideHlPop\(\)/.test(js), "程序化跳转触发的滚动不得立刻关闭目标短评浮层");
+    assert.ok(/if \(anchor && R\.hlPopSeq <= R\.cursorSeq\) positionPopAvoidingAnchor\([\s\S]*?else hideHlPop\(\)/.test(js), "保护期内目标随评已不在已读范围时应关闭浮层");
   });
   await test("随评安全过滤在生成缓存、接口返回与批注列表读取三处保持一致", async () => {
     const cacheFile = path.join(TMP_DATA, "highlights", "tide", "ch_0.json");

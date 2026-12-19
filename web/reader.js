@@ -776,7 +776,8 @@
     if (!R.suppressHlScrollHide) hideHlPop();
     else if (R.hlPopSeq !== null && $("hl-pop").classList.contains("open")) {
       var anchor = rFlow.querySelector('.hl-mark[data-seq="' + R.hlPopSeq + '"]');
-      if (anchor) positionPopAvoidingAnchor($("hl-pop"), anchor);
+      if (anchor && R.hlPopSeq <= R.cursorSeq) positionPopAvoidingAnchor($("hl-pop"), anchor);
+      else hideHlPop();
     }
     hideAnnoPop(true);
   }
