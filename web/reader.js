@@ -692,10 +692,13 @@
     slider.title = detail + " · 拖动调整认知进度（演示用，不跳转正文）";
     stateEl.textContent = manual ? "已锁定" : "自动跟随";
     stateEl.className = "ci-state " + (manual ? "manual" : "auto");
-    var resync = $("resync-btn");
-    resync.disabled = !manual;
-    resync.classList.toggle("attention", manual);
-    resync.style.display = manual ? "" : "none";
+    var atBack = $("at-back");
+    if (atBack) atBack.hidden = !manual;
+    var atCh = $("at-ch");
+    if (atCh) {
+      atCh.textContent = ch ? ch.title : "";
+      atCh.title = ch ? ("当前章节：" + ch.title + " · 本章第 " + paraInCh + " 段") : "";
+    }
   }
 
   // 手动拖动滑块：切入「手动锁定 / 演示模式」——只刷新图谱/伏笔/问答使用的 cursorSeq 与高能气泡可见性，
@@ -734,10 +737,11 @@
 
   function resyncCursor() {
     R.lockMode = "auto";
+    R.sliderDragging = false;
     R.cursorSeq = allowedProgress(R.chapters[R.ch] ? currentParaRange()?.seqEnd ?? 0 : 0);
     updateCursorUi();
     refreshCursorDependents();
-    toast("已恢复自动跟随阅读进度");
+    toast("已返回当前阅读进度");
   }
 
   // cursorSeq 变化时同步刷新：图谱/伏笔（loadKnowledge）+ 高能气泡可见性；不移动正文页码
@@ -755,7 +759,7 @@
   async function loadKnowledge() {
     if (!R.book) return;
     var reqId = ++knowledgeReqId;
-    if (R.knowledge.cursorSeq > R.cursorSeq) {
+    if (R.knowledge.cursorSeq > R.cursorSeq && !R.sliderDragging) {
       // 回拖立即清空后文，避免请求等待期间仍能看到已撤回的节点、档案和事件。
       R.knowledge = { entities: [], relations: [], events: [], cursorSeq: R.cursorSeq, stats: {} };
       window.atlasView?.renderClues(R.knowledge);
@@ -1446,7 +1450,6 @@
     if (e.target.closest("#side-reopen-btn")) return;
     if (e.target.closest("#r-back")) { exitReader(); return; }
     if (e.target.closest("#r-mark")) { toggleBookmark(); return; }
-    if (e.target.closest("#resync-btn")) { resyncCursor(); return; }
     if (e.target.closest("#theme-btn")) { openThemeDlg(); return; }
     if (e.target.closest(".scroll-ch-prev")) { if (R.ch > 0) await showChapter(R.ch - 1, null); return; }
     if (e.target.closest(".scroll-ch-next")) { if (R.manifest && R.ch < R.manifest.chapterCount - 1) await showChapter(R.ch + 1, null); return; }
@@ -3256,23 +3259,19 @@
     await showChapter(Number(item.dataset.ch), null);
   });
 
-  /* ══════════ 滑块事件：拖动即切入「手动锁定」，不跳转左侧正文 ══════════ */
+  /* ══════════ 图谱进度滑条：拖动即切入「手动锁定」，图谱实时变化，不跳转左侧正文 ══════════ */
 
-  $("cursor-slider").addEventListener("pointerdown", function () { R.sliderDragging = true; showTop(); });
-  $("cursor-slider").addEventListener("mousedown", function () { R.sliderDragging = true; showTop(); });
+  $("cursor-slider").addEventListener("pointerdown", function () { R.sliderDragging = true; });
+  $("cursor-slider").addEventListener("mousedown", function () { R.sliderDragging = true; });
   $("cursor-slider").addEventListener("input", function (e) {
     setCursorManual(Number(e.target.value));
   });
   $("cursor-slider").addEventListener("change", function (e) {
     R.sliderDragging = false;
     setCursorManual(Number(e.target.value));
-    if (!isTopHover() && !R.barHoverTop) scheduleHideTop(BAR_HIDE_DELAY);
   });
-  window.addEventListener("mouseup", function () {
-    if (!R.sliderDragging) return;
-    R.sliderDragging = false;
-    if (!isTopHover() && !R.barHoverTop && !reader.classList.contains("bar-open")) scheduleHideTop(BAR_HIDE_DELAY);
-  });
+  window.addEventListener("mouseup", function () { R.sliderDragging = false; });
+  $("at-back").addEventListener("click", function () { if (R.lockMode === "manual") resyncCursor(); });
 
   // cursorSeq 变化时同步刷新：图谱/伏笔（loadKnowledge）+ 高能气泡可见性；不移动正文页码
 

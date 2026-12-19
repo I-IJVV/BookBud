@@ -976,8 +976,12 @@ async function main() {
     const sliderBlock = js.slice(js.indexOf('$("cursor-slider").addEventListener("input"'), js.indexOf("/* ══════════ 启动"));
     assert.ok(!/showChapter|gotoPage|jumpToSeq/.test(sliderBlock), "滑块事件不得跳转正文");
     assert.ok(/setCursorManual/.test(sliderBlock));
-    // 恢复同步按钮
-    assert.ok(/id="resync-btn"/.test(fs.readFileSync(path.join(ROOT, "web", "reader.html"), "utf8")));
+    // 进度滑条与返回阅读按钮已迁入右侧图谱面板，顶部功能栏不再保留进度条
+    const htmlNow = fs.readFileSync(path.join(ROOT, "web", "reader.html"), "utf8");
+    assert.ok(/class="at-rail"[\s\S]*id="cursor-slider"/.test(htmlNow), "进度滑条应位于图谱面板 .at-rail 内");
+    assert.ok(/id="at-back"/.test(htmlNow), "应提供返回阅读按钮");
+    const topHtml = htmlNow.slice(htmlNow.indexOf('id="reader-top"'), htmlNow.indexOf('id="side-reopen-btn"'));
+    assert.ok(!/cursor-slider|ci-pct|id="resync-btn"/.test(topHtml), "顶部功能栏不应再包含进度滑条/百分比");
   });
   await test("点击高能荧光笔段落仅弹出轻量短评浮层，不调用聊天接口/不写入聊天窗", async () => {
     const js = fs.readFileSync(path.join(ROOT, "web", "reader.js"), "utf8");
@@ -1034,15 +1038,19 @@ async function main() {
     assert.ok(/requestAnimationFrame/.test(js), "应使用 rAF 等待 DOM 宽度完成重排");
     assert.ok(/function relayoutAfterDomShift/.test(js) && /currentParaRange\(\)/.test(js), "relayout 前应先记录当前段落");
   });
-  await test("需求 3/5/6：顶部「AI 阅读进度」简洁进度条、按钮与弹窗改名「设置」", async () => {
+  await test("需求 3/5/6：图谱面板「AI 阅读进度」滑条与底部当前章节、按钮与弹窗改名「设置」", async () => {
     const html = fs.readFileSync(path.join(ROOT, "web", "reader.html"), "utf8");
     const js = fs.readFileSync(path.join(ROOT, "web", "reader.js"), "utf8");
     const css = fs.readFileSync(path.join(ROOT, "web", "reader.css"), "utf8");
-    assert.ok(html.includes('id="ci-main">AI 阅读进度<'), "顶部进度条核心标签应为「AI 阅读进度」");
+    assert.ok(html.includes('id="ci-main">AI 阅读进度<'), "进度条核心标签应为「AI 阅读进度」");
     assert.ok(html.includes('id="ci-pct"'), "应显示简洁百分比");
     assert.ok(!html.includes("cursor-seq-tag"), "不应再堆叠 seq 标签");
-    assert.ok(html.includes('id="resync-btn" style="display:none" disabled'), "自动模式下恢复同步按钮默认收起");
-    assert.ok(js.includes("resync.style.display = manual") || /resync\.style\.display\s*=/.test(js), "根据锁模式切换恢复同步按钮可见性");
+    assert.ok(html.includes('id="at-back" hidden'), "自动模式下返回阅读按钮默认收起");
+    assert.ok(/atBack\.hidden = !manual/.test(js), "根据锁模式切换返回阅读按钮可见性");
+    assert.ok(html.includes('class="graph-foot"') && html.includes('id="at-ch"'), "当前章节应位于图谱面板底部右侧");
+    assert.ok(js.includes("atCh.textContent") && js.includes("atCh.title"), "底部当前章节应随进度实时更新");
+    assert.ok(!/data-depth|关系变化|总览|一度关系|二度关系/.test(js), "角色面板应移除总览/一度/二度关系与关系变化");
+    assert.ok(/\.entity-card\s*\{[^}]*background:\s*var\(--panel\)/.test(css), "角色面板背景色应与侧面版一致（--panel）");
     assert.ok(/title = detail/.test(js), "完整章节/段落/seq 应写入 title 悬浮提示");
     // 需求 5
     assert.ok(/id="theme-btn" title="阅读设置">设置</.test(html), "#theme-btn 文案应为「设置」且 title=阅读设置");

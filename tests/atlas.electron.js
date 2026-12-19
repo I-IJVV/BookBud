@@ -22,6 +22,9 @@ async function verify() {
   click('[data-book-id="tide"]');
   await wait(()=>q("#r-flow p"),"reading");
   await sleep(260);
+  const first=q("#r-title").textContent;
+  if(q("#reader-top #cursor-slider") || q("#reader-top #ci-pct") || q("#reader-top #resync-btn")) throw Error("top progress bar remains");
+  if(!q("#at-rail #cursor-slider") || !q("#at-rail #at-back") || !q(".graph-foot #at-ch")) throw Error("graph slider layout");
   const tabsBox=q(".side-tabs");
   if(!q('.side-tab[data-tab="annos"]') || tabsBox.scrollWidth>tabsBox.clientWidth+1) throw Error("annotation tab layout");
   click('[data-tab="graph"]');
@@ -41,33 +44,39 @@ async function verify() {
   if (q("#reader-main").offsetWidth!==split || q("#side-panel").offsetWidth!==innerWidth) throw Error("expanded sidebar layout");
   const chart=echarts.getInstanceByDom(q("#graph-canvas"));
   const nodes=()=>chart.getOption()?.series?.[0].data || [];
-  const seek=n=>{
-    q("#at-range").value=n;
-    q("#at-range").dispatchEvent(new Event("change"));
-  };
-  const first=q("#r-title").textContent;
-  seek(26);
-  await wait(()=>nodes().length===6 && q("#r-title").textContent!==first,"timeline and reading");
-  if(q("#at-range").max!=="25" || !q("#pane-clues .fs-reveal"))throw Error("limit or clues");
+  const slider=q("#cursor-slider");
+  if(!slider || slider.closest("#pane-graph")!==q("#pane-graph")) throw Error("slider not in graph pane");
+  slider.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,button:0}));
+  for(const n of [8,14,20,26]){
+    slider.value=String(n);
+    slider.dispatchEvent(new Event("input",{bubbles:true}));
+    await sleep(40);
+  }
+  window.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));
+  await wait(()=>nodes().length===6 && /进度 seq 25/.test(q("#graph-hint").textContent),"smooth slider graph");
+  if(q("#r-title").textContent!==first) throw Error("slider jumped reading text");
+  if(Number(slider.value)!==25) throw Error("slider progress cap");
+  if(!q("#pane-clues .fs-reveal")) throw Error("clues at cap");
+  const chLabel=q("#at-ch"),foot=q(".graph-foot").getBoundingClientRect(),chRect=chLabel.getBoundingClientRect();
+  if(!/回音/.test(chLabel.textContent) || chRect.right>foot.right || foot.right-chRect.right>24 || chRect.top<q("#at-rail").getBoundingClientRect().bottom-1) throw Error("chapter bottom-right");
   if (!q("#foreshadows").hidden) throw Error("unselected events");
   chart.trigger("click",{dataType:"node",data:nodes()[0]});
   await wait(()=>q(".ec-name"),"profile");
   if (!q("#foreshadows.collapsed") || q("#foreshadows").hidden) throw Error("collapsed details");
+  if(q("#entity-card [data-depth]") || /关系变化|总览|一度关系|二度关系/.test(q("#entity-card").textContent)) throw Error("legacy relation/depth sections");
+  if(getComputedStyle(q("#entity-card")).backgroundColor!==getComputedStyle(q("#side-panel")).backgroundColor) throw Error("entity card background");
   click("#fs-head");
   if (q("#foreshadows.collapsed")) throw Error("show details");
-  click('[data-depth="1"]');
-  await sleep(160);
-  const one=nodes().length;
-  click('[data-depth="2"]');
-  await sleep(160);
-  if(nodes().length<one || !q('[data-depth="2"][aria-pressed="true"]')) throw Error("degrees");
   click("#at-all");
   click("#at-dismiss");
-  seek(2);
+  slider.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,button:0}));
+  slider.value="2";
+  slider.dispatchEvent(new Event("input",{bubbles:true}));
+  window.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));
   await wait(()=>nodes().length===2 && !q(".fs-reveal"),"rewind");
-  await sleep(230);
   click("#at-back");
-  await wait(()=>q("#at-back").hidden && q("#r-title").textContent===first,"restore");
+  await wait(()=>q("#at-back").hidden && q("#ci-state").textContent.includes("自动跟随"),"restore");
+  if(q("#r-title").textContent!==first) throw Error("reading text moved");
   await toggle();
   if(q(".at-wide")) throw Error("collapse");
   click('[data-tab="clues"]');
@@ -113,7 +122,7 @@ async function verify() {
   click('[data-tab="annos"]');
   await sleep(100);
   if(!q("#pane-annos.on .annos-head")) throw Error("annotation pane");
-  return "PASS: real ECharts render, expand, progress cap, chapter sync, clues, profile, 1/2 degree, rewind, return, collapse, lookup, resize, reopen, annos";
+  return "PASS: real ECharts render, expand, smooth slider graph, progress cap, bottom-right chapter, clues, profile, rewind, return, collapse, lookup, resize, reopen, annos";
 }
 app.whenReady().then(async()=>{
   const server=await require("../server").startServer({port:0,quiet:true});

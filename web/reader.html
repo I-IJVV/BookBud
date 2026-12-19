@@ -53,16 +53,7 @@
       <div class="reader-top" id="reader-top">
         <div class="r-back" id="r-back" title="返回书架">‹</div>
         <div class="r-title" id="r-title">未打开书籍</div>
-        <div class="cursor-bar">
-          <div class="cursor-info" id="cursor-info">
-            <span class="ci-label" id="ci-main">AI 阅读进度</span>
-            <span class="ci-pct" id="ci-pct">0%</span>
-            <span class="ci-state auto" id="ci-state">自动跟随</span>
-          </div>
-          <div class="cursor-slider-wrap">
-            <input type="range" class="cursor-slider" id="cursor-slider" min="0" max="0" value="0" step="1" title="拖动调整 AI 阅读进度（不跳转正文）">
-          </div>
-          <button class="resync-btn" id="resync-btn" style="display:none" disabled title="恢复自动跟随阅读进度">恢复同步</button>
+        <div class="top-actions">
           <button class="resync-btn" id="theme-btn" title="阅读设置">设置</button>
           <div class="r-mark" id="r-mark" title="书签">&#x2691;&#xFE0E;</div>
         </div>
@@ -127,8 +118,22 @@
         <div class="tab-pane" id="pane-graph">
           <div class="graph-wrap">
             <div class="graph-canvas" id="graph-canvas"></div>
+            <div class="at-rail" id="at-rail">
+              <div class="at-rail-top">
+                <div class="cursor-info" id="cursor-info">
+                  <span class="ci-label" id="ci-main">AI 阅读进度</span>
+                  <span class="ci-pct" id="ci-pct">0%</span>
+                  <span class="ci-state auto" id="ci-state">自动跟随</span>
+                </div>
+                <button id="at-back" hidden title="回到当前阅读位置并恢复自动跟随">↩ 返回阅读</button>
+              </div>
+              <input type="range" class="cursor-slider" id="cursor-slider" min="0" max="0" value="0" step="1" title="拖动调整 AI 阅读进度（不跳转正文）">
+            </div>
             <div class="graph-empty" id="graph-empty" style="display:none"></div>
-            <div class="graph-hint" id="graph-hint">拖动「认知进度锁」看人物与关系逐步解锁</div>
+            <div class="graph-foot">
+              <div class="graph-hint" id="graph-hint">拖动滑条回看已读情节</div>
+              <span id="at-ch"></span>
+            </div>
             <div class="entity-card" id="entity-card"></div>
             <div class="foreshadows" id="foreshadows">
               <div class="fs-head" id="fs-head"><span><b>当前伏笔</b> <span id="fs-count"></span></span><span id="fs-toggle">展开 ▾</span></div>

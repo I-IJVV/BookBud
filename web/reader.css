@@ -234,7 +234,7 @@ button { cursor: pointer; }
 .reader.bar-open .reader-top { transform: translateY(0); opacity: 1; pointer-events: auto; }
 .r-back { font-size: 22px; line-height: 1; padding: 2px 10px 2px 2px; color: var(--muted); cursor: pointer; }
 .r-title { font-family: var(--font-serif); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
-.cursor-bar { flex: 1; display: flex; align-items: center; gap: 10px; justify-content: flex-end; min-width: 0; }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .cursor-info { display: flex; align-items: center; gap: 7px; line-height: 1.25; min-width: 0; white-space: nowrap; }
 .cursor-info .ci-label { font-size: 12.5px; color: var(--text-soft); letter-spacing: 0.2px; }
 .cursor-info .ci-pct { font-size: 12.5px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
@@ -242,8 +242,7 @@ button { cursor: pointer; }
 .cursor-info .ci-state.auto { display: none; }
 .cursor-info .ci-state.manual { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; background: rgba(224, 138, 99, 0.16); color: var(--human-deep); font-weight: 700; }
 .cursor-info .ci-state.manual::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--human-deep); }
-.cursor-slider-wrap { display: flex; align-items: center; gap: 8px; }
-.cursor-slider { width: 190px; accent-color: var(--accent); }
+.cursor-slider { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--accent); cursor: pointer; }
 .resync-btn { font-size: 12px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text-soft); }
 .resync-btn.attention { border-color: var(--human-deep); color: var(--human-deep); background: var(--human-soft, var(--card)); font-weight: 700; }
 .resync-btn:disabled { opacity: 0.45; cursor: default; }
@@ -429,9 +428,10 @@ button { cursor: pointer; }
 /* Tab 2：动态人物关系图谱 */
 .graph-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .graph-canvas { flex: 1; min-height: 220px; width: 100%; }
-.graph-hint { font-size: 11.5px; color: var(--faint); padding: 2px 14px 6px; }
+.graph-foot { display: flex; align-items: baseline; gap: 10px; padding: 2px 14px 6px; }
+.graph-hint { flex: 1; min-width: 0; font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .graph-empty { margin: 0 14px 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 12.5px; line-height: 1.7; text-align: center; }
-.entity-card { border-top: 1px solid var(--border-soft); padding: 11px 14px; font-size: 12.5px; line-height: 1.7; background: var(--card); display: none; }
+.entity-card { border-top: 1px solid var(--border-soft); padding: 11px 14px; font-size: 12.5px; line-height: 1.7; background: var(--panel); display: none; }
 .entity-card.open { display: block; }
 .ec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
 .ec-name { font-family: var(--font-serif); font-size: 15px; font-weight: 700; }
@@ -559,7 +559,7 @@ button { cursor: pointer; }
 /* Same look as the collapse button; sits just below the auto-hiding top toolbar. */
 #side-reopen-btn {position:absolute;right:14px;top:58px;z-index:14}
 .reader-main{container-type:inline-size}
-@container(max-width:780px){.cursor-slider{width:clamp(65px,18cqw,150px)}.r-title{min-width:0}.ci-label{display:none}.cursor-bar{gap:5px}}
+@container(max-width:780px){.r-title{min-width:0}.ci-label{display:none}}
 .side-tabs{justify-content:space-around}
 .side-tab{white-space:nowrap;padding-inline:5px}
 .ai-settings{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}

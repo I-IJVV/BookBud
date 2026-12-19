@@ -151,14 +151,18 @@ async function main() {
     await sleep(150);
   });
 
-  console.log("\n[UI-2] 顶部「AI 阅读进度」简洁进度条：自动跟随 / 手动锁定 / 恢复同步");
+  console.log("\n[UI-2] 图谱面板「AI 阅读进度」滑条：自动跟随 / 手动锁定 / 返回阅读");
   let titleBefore, pageTransformBefore, flowHtmlBefore, chBefore;
   await test("默认处于「自动跟随阅读进度」，键盘/滚轮/左右点击翻页会推进 cursorSeq 与滑块（且无底部上一页/下一页按钮）", async () => {
     assert.strictEqual(document.querySelector("#ft-prev"), null, "应已取消底部上一页按钮");
     assert.strictEqual(document.querySelector("#ft-next"), null, "应已取消底部下一页按钮");
     assert.ok(document.querySelector("#ci-state").textContent.includes("自动跟随"), "默认应自动跟随");
-    assert.strictEqual(document.querySelector("#resync-btn").disabled, true, "自动模式下恢复同步按钮应禁用");
-    assert.strictEqual(document.querySelector("#resync-btn").style.display, "none", "自动模式下恢复同步按钮应低调收起");
+    assert.strictEqual(document.querySelector("#at-back").hidden, true, "自动模式下返回阅读按钮应收起");
+    // 进度滑条已移入右侧人物图谱面板，顶部功能栏不再有进度条
+    assert.ok(document.querySelector("#pane-graph #cursor-slider"), "进度滑条应位于人物图谱面板内");
+    assert.strictEqual(document.querySelector(".reader-top #cursor-slider"), null, "顶部功能栏不应再保留进度滑条");
+    assert.strictEqual(document.querySelector(".reader-top #ci-pct"), null, "顶部功能栏不应再保留进度百分比");
+    assert.ok(document.querySelector("#at-rail #at-back") && document.querySelector(".graph-foot #at-ch"), "图谱面板应包含返回阅读按钮和底部当前章节");
     // 键盘右键翻页
     const before = Number(document.querySelector("#cursor-slider").value);
     document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -180,7 +184,7 @@ async function main() {
     assert.ok(/第 \d+\/\d+ 章/.test(title), "完整章节信息应收敛到 title 悬浮提示：" + title);
     assert.ok(!/本章第 \d+ 段/.test(document.querySelector("#cursor-info").textContent), "进度条正文不应堆叠段落文本");
   });
-  await test("手动拖动滑块：立即切入「手动锁定」并显示「恢复同步」，只更新图谱/伏笔/荧光笔划与 cursorSeq，不跳转左侧正文", async () => {
+  await test("手动拖动图谱滑条：立即切入「手动锁定」并显示「返回阅读」，实时更新图谱/伏笔与底部当前章节，不跳转左侧正文", async () => {
     // 鼠标点击右侧区域翻页，记录正文状态
     document.querySelector("#r-viewport").dispatchEvent(new window.MouseEvent("click", { clientX: 720, clientY: 200, bubbles: true }));
     await sleep(120);
@@ -194,11 +198,10 @@ async function main() {
     await sleep(150);
     assert.strictEqual(document.querySelector("#ci-state").textContent, "已锁定", "应切入手动锁定状态标记");
     assert.ok(document.querySelector("#ci-state").classList.contains("manual"), "状态标记应带 manual 类");
-    assert.strictEqual(document.querySelector("#resync-btn").disabled, false, "手动模式应启用恢复同步按钮");
-    assert.strictEqual(document.querySelector("#resync-btn").style.display, "", "手动模式下「恢复同步」按钮应醒目显示");
-    assert.ok(document.querySelector("#resync-btn").classList.contains("attention"));
+    assert.strictEqual(document.querySelector("#at-back").hidden, false, "手动模式应显示返回阅读按钮");
     assert.strictEqual(Number(slider.value), 2);
     assert.ok(/seq 2 \/ 26/.test(document.querySelector("#cursor-info").title), "锁定后 title 悬浮信息应同步 seq");
+    assert.ok(document.querySelector("#at-ch").textContent.includes("第一章"), "底部当前章节应随滑条同步到第一章");
     // 正文页码、transform、标题、词句均应保持不变（不强制跳转正文）
     assert.strictEqual(document.querySelector("#r-title").textContent, titleBefore, "不应改变当前章节");
     assert.strictEqual(document.querySelector("#r-flow").style.transform, pageTransformBefore, "不应移动正文页码");
@@ -237,12 +240,11 @@ async function main() {
       assert.ok(el.querySelector(".fs-reveal") && el.querySelector(".fs-reveal").textContent.length > 0);
     }
   });
-  await test("「恢复同步」一键切回自动跟随（cursorSeq 回到 furthestSeq）", async () => {
-    document.querySelector("#resync-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  await test("「返回阅读」一键切回自动跟随（cursorSeq 回到 furthestSeq）", async () => {
+    document.querySelector("#at-back").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await sleep(120);
     assert.ok(document.querySelector("#ci-state").textContent.includes("自动跟随"));
-    assert.strictEqual(document.querySelector("#resync-btn").disabled, true);
-    assert.strictEqual(document.querySelector("#resync-btn").style.display, "none", "恢复同步后按钮再次低调收起");
+    assert.strictEqual(document.querySelector("#at-back").hidden, true, "返回阅读后按钮再次收起");
     // furthestSeq 来自本地 state（阅读进度），应小于手动锁定的 25
     assert.ok(Number(document.querySelector("#cursor-slider").value) < 25, "恢复同步后应回到真实阅读进度而非手动值");
   });
@@ -547,7 +549,8 @@ async function main() {
     assert.ok(css.includes(':root[data-theme="ink"]'));
     assert.ok(css.includes("--hl-lv1-bg") && css.includes("--hl-lv2-bg") && css.includes("--hl-lv3-bg"), "缺少主题自适应荧光笔划变量");
     assert.ok(css.includes("--font-serif"));
-    assert.ok(html.includes('id="cursor-slider"') && html.includes('id="resync-btn"'));
+    assert.ok(html.includes('id="cursor-slider"') && html.includes('id="at-back"'));
+    assert.ok(html.includes('class="at-rail"') && html.includes('class="graph-foot"'));
     assert.ok(html.includes('id="hl-pop"'));
     assert.ok(!/cdn\.|unpkg|jsdelivr/i.test(html + css + readerJs + graphJs), "严禁外网 CDN 引用");
   });
