@@ -334,7 +334,7 @@ async function handleApi(req, res, url, p) {
       return send(res,200,consent.set(await readBody(req)));
     }
   }
-  if (req.method==="POST" && (p==="/api/chat" || p==="/api/highlights" || p.endsWith("/ai-reply"))
+  if (req.method==="POST" && (p==="/api/chat" || p.endsWith("/ai-reply"))
       && llm.resolveConfig().mode==="live" && !consent.allowed())
     return send(res,403,{error:"请先同意云端上传协议"});
   if (req.method === "POST" && p === "/api/builder") {

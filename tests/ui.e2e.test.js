@@ -26,8 +26,9 @@ const friendQuote = tideCh1.paragraphs[1].slice(0, 22);
 fs.mkdirSync(path.join(TMP_DATA, "highlights", "tide"), { recursive: true });
 fs.writeFileSync(path.join(TMP_DATA, "highlights", "tide", "ch_1.json"), JSON.stringify({
   version: 3, bookId: "tide", chapterIdx: 1, chapterTitle: tideCh1.title,
-  generatedAt: "2026-12-19T00:00:00.000Z", mode: "live", until: 5,
-  highlights: [{ seq: 5, level: 3, quote: friendQuote, startOff: 0, endOff: friendQuote.length, comment: "这句话把潮汐和时间的尺度写得很克制。", tag: "时间的尺度", unlockSeq: 5 }],
+  generatedAt: "2026-12-19T00:00:00.000Z", mode: "mock", until: 8,
+  // unlockSeq 远大于跳到该页后的 cursorSeq：用于回归“点击书友随评被旧解锁标记挡住、跳不到评论位置”
+  highlights: [{ seq: 5, level: 3, quote: friendQuote, startOff: 0, endOff: friendQuote.length, comment: "这句话把潮汐和时间的尺度写得很克制。", tag: "时间的尺度", unlockSeq: 999 }],
 }));
 process.env.BOOKBUD_DATA_DIR = TMP_DATA;
 delete process.env.LLM_API_KEY;
@@ -754,6 +755,8 @@ async function main() {
     friendItem.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await waitFor(() => document.querySelector("#hl-pop").classList.contains("open"), 4000, "点击书友批注打开短评浮层");
     assert.ok(/第二章/.test(document.querySelector("#r-title").textContent), "点击书友批注应跳转到对应章节");
+    assert.ok(document.querySelector('#r-flow .hl-mark[data-seq="5"]'), "跳转后应渲染目标书友随评的荧光笔划，而不是被旧 unlockSeq 挡住");
+    assert.ok(/seq 5/.test(document.querySelector("#hl-pop-tag").textContent), "应打开目标书友随评的短评浮层");
     document.querySelector("#hl-pop-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await sleep(50);
     // 恢复全部筛选与 AI 伴读页，避免影响后续用例

@@ -366,26 +366,8 @@
     return m.mode() === "furthest" ? f : Math.min(R.cursorSeq, f);
   }
 
-  function applyFriendHighlightsToMap(list) {
-    (list || []).forEach(function (h) {
-      var ch = Number(h.chapterIdx);
-      if (!Number.isInteger(ch)) return;
-      var arr = R.highlights[ch];
-      if (!Array.isArray(arr)) {
-        arr = [];
-        arr.scannedTo = 0;
-        R.highlights[ch] = arr;
-      }
-      var exists = arr.some(function (x) {
-        return Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff);
-      });
-      if (!exists) arr.push(Object.assign({ ch: ch }, h));
-    });
-  }
-
   function applyFriendHighlights(list) {
     R.friendHighlights = Array.isArray(list) ? list.slice() : [];
-    applyFriendHighlightsToMap(R.friendHighlights);
     renderAnnoPane();
     if (overlayBook.classList.contains("open")) renderBookList();
   }
@@ -433,7 +415,7 @@
       if (Array.isArray(list)) list.forEach(function (h) { add(h, Number(k)); });
     });
     var cap = friendCap();
-    return Array.from(map.values()).filter(function (h) { return h.seq <= cap && h.unlockSeq <= cap; });
+    return Array.from(map.values()).filter(function (h) { return h.seq <= cap; });
   }
 
   function friendAnnoFromHighlight(h) {
@@ -604,18 +586,25 @@
     var ch = seqToChapter(h.seq);
     var chIdx = Number.isInteger(h.chapterIdx) ? h.chapterIdx : (ch ? ch.idx : 0);
     var arr = R.highlights[chIdx];
-    if (!Array.isArray(arr)) { arr = []; arr.scannedTo = 0; R.highlights[chIdx] = arr; }
+    if (!Array.isArray(arr)) { arr = []; arr.__prefill = true; R.highlights[chIdx] = arr; }
     if (!arr.some(function (x) { return Number(x.seq) === Number(h.seq) && Number(x.startOff) === Number(h.startOff) && Number(x.endOff) === Number(h.endOff); })) {
       arr.push(Object.assign({ ch: chIdx }, h));
     }
+    if (R.lockMode === "manual") R.lockMode = "auto";
     if (reader.classList.contains("open")) await jumpToSeq(h.seq, chIdx);
     else await enterReader(chIdx, h.seq);
     var mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
     if (!mark && R.ch === chIdx && R.chapters[chIdx] && reader.classList.contains("open")) {
+      if (R.cursorSeq < Number(h.seq)) {
+        R.cursorSeq = Math.min(maxSeq(), Number(h.seq));
+        updateCursorUi();
+        refreshCursorDependents();
+      }
       relayout(currentParaRange());
       mark = rFlow.querySelector('.hl-mark[data-seq="' + h.seq + '"]');
     }
     if (!mark) { toast("已跳转到书友批注所在位置"); return; }
+    if (isScrollMode() && mark.scrollIntoView) mark.scrollIntoView({ block: "center" });
     hideAnnoPop(true);
     showHlPop(mark, h.seq);
   }
@@ -749,6 +738,7 @@
     loadKnowledge();
     renderChat();
     rerenderBubblesForCursor();
+    renderAnnoPane();
     hideHlPop();
     hideAnnoPop(true);
   }
@@ -982,9 +972,7 @@
     overlayBook.classList.remove("open");
     reader.classList.add("open");
     // 若进入的是另一本书（例如直接切换后进入），同样先清空随评/进度/图谱缓存，杜绝串书
-    var savedFriendHighlights = (R.friendHighlights || []).slice();
     if (!R.book || R.book.bookId !== R.stateBookId) resetBookState();
-    if (savedFriendHighlights.length) applyFriendHighlightsToMap(savedFriendHighlights);
     // 若书籍详情尚未加载完（用户快速点击「继续阅读」），先补齐 manifest，避免进度锁/高能扫描拿不到段落总数
     if (!R.manifest && R.book) {
       try {
@@ -1057,7 +1045,7 @@
       var h = list[i];
       if (!h) continue;
       if (Number.isInteger(h.ch) && h.ch !== R.ch) continue;
-      if (h.seq <= R.cursorSeq && (h.unlockSeq??h.seq)<=R.cursorSeq) map[h.seq] = h;
+      if (h.seq <= R.cursorSeq) map[h.seq] = h;
     }
     return map;
   }
@@ -1862,42 +1850,52 @@
 
   /* ══════════ 高能段评：后台扫描 + 气泡浮层 ══════════ */
 
-  let scanTimer;
-  function scheduleHighlights(){
-    clearTimeout(scanTimer);
-    scanTimer=setTimeout(()=>{if (R.book && reader.classList.contains("open")) requestHighlights(R.ch);},1800);
-  }
-  async function requestHighlights(chapterIdx) {
-    if (!R.book || (window.BBManager && (!window.BBManager.allowed() || window.BBManager.blocked()))) return;
-    const cap=R.cursorSeq;
-    if (window.BBManager && R.highlights[chapterIdx]?.scannedTo < cap) delete R.highlights[chapterIdx];
-    if (!R.book) return;
-    if (R.highlights[chapterIdx] || R.highlightsLoading[chapterIdx]) return;
+  function requestHighlights(chapterIdx) {
+    if (!R.book) return Promise.resolve([]);
+    if (R.highlights[chapterIdx] && !R.highlights[chapterIdx].__prefill) return Promise.resolve(R.highlights[chapterIdx]);
+    if (R.highlightsLoading[chapterIdx]) return R.highlightsLoading[chapterIdx];
     var pending = R.highlightsLoading;
-    pending[chapterIdx] = true;
-    try {
-      // 发布版只扫描当前进度以内的未缓存段落。
-      // 只渲染 seq <= cursorSeq 的段落气泡，避免拖动滑块时重复请求。
-      var res = await apiPost("/highlights", {
-        bookId: R.book.bookId,
-        chapterIdx: chapterIdx,
-        cursorSeq: window.BBManager ? cap : maxSeq(),
-      });
-      if (pending !== R.highlightsLoading) return;
-      R.highlights[chapterIdx] = (res.highlights || []).map(function (h) { return Object.assign({ ch: chapterIdx }, h); });
-      renderAnnoPane();
-      if (overlayBook.classList.contains("open")) renderBookList();
-    } catch (e) {
-      if (pending !== R.highlightsLoading) return;
-      R.highlights[chapterIdx] = [];
-    } finally {
-      delete pending[chapterIdx];
-      if (pending===R.highlightsLoading && R.highlights[chapterIdx]) R.highlights[chapterIdx].scannedTo=cap;
-    }
-    // 若仍在当前章且阅读器打开，轻量刷新荧光笔划可见性（不打断当前位置）
-    if (R.ch === chapterIdx && R.chapters[R.ch] && reader.classList.contains("open")) {
-      rerenderBubblesForCursor();
-    }
+    var task = (async function () {
+      try {
+        // 合并前行为：后台静默扫描整章（光标传全书最大 seq 以取整章结果），可见性由前端按 cursorSeq 动态控制：
+        // 只渲染 seq <= cursorSeq 的段落气泡，避免拖动滑块时重复请求。
+        var res = await apiPost("/highlights", {
+          bookId: R.book.bookId,
+          chapterIdx: chapterIdx,
+          cursorSeq: maxSeq(),
+        });
+        if (pending !== R.highlightsLoading) return [];
+        var prefilled = R.highlights[chapterIdx] && R.highlights[chapterIdx].__prefill ? R.highlights[chapterIdx] : [];
+        var fresh = (res.highlights || []).map(function (h) { return Object.assign({ ch: chapterIdx }, h); });
+        prefilled.forEach(function (old) {
+          if (!fresh.some(function (x) {
+            return Number(x.seq) === Number(old.seq) && Number(x.startOff) === Number(old.startOff) && Number(x.endOff) === Number(old.endOff);
+          })) fresh.push(old);
+        });
+        R.highlights[chapterIdx] = fresh;
+      } catch (e) {
+        if (pending !== R.highlightsLoading) return [];
+        if (!Array.isArray(R.highlights[chapterIdx])) R.highlights[chapterIdx] = [];
+      } finally {
+        delete pending[chapterIdx];
+      }
+      if (pending === R.highlightsLoading) {
+        renderAnnoPane();
+        if (overlayBook.classList.contains("open")) renderBookList();
+        refreshAnnos();
+      }
+      // 若仍在当前章且阅读器打开，轻量刷新荧光笔划可见性（不打断当前位置）
+      if (R.ch === chapterIdx && R.chapters[R.ch] && reader.classList.contains("open")) {
+        rerenderBubblesForCursor();
+        if ($("hl-pop").classList.contains("open") && R.hlPopSeq !== null) {
+          var anchor = rFlow.querySelector('.hl-mark[data-seq="' + R.hlPopSeq + '"]');
+          if (anchor) positionPopAvoidingAnchor($("hl-pop"), anchor);
+        }
+      }
+      return R.highlights[chapterIdx] || [];
+    })();
+    pending[chapterIdx] = task;
+    return task;
   }
 
   function rerenderBubblesForCursor() {
@@ -3196,7 +3194,6 @@
       var res = await apiGet("/annotations/" + R.book.bookId);
       R.annos = res.annotations || [];
       R.friendHighlights = Array.isArray(res.friendHighlights) ? res.friendHighlights : [];
-      applyFriendHighlightsToMap(R.friendHighlights);
       renderAnnoPane();
       if (opts.rerender && reader.classList.contains("open")) {
         var keep = R.page;
@@ -3293,7 +3290,6 @@
     if (!R.book || !R.manifest || !R.chapters[R.ch] || R.atlasPreview) return;
     R.lockMode="auto";
     advanceCursorFromReading(currentParaRange()?.seqEnd ?? 0);
-    scheduleHighlights();
   }});
   window.BookBudAtlas?.({R,jumpToSeq,returnToPrevPos,setCursorManual,refreshCursorDependents,updateCursorUi,seqToChapter,toast,closeSelMenu,relayoutAfterDomShift});
   applyTheme();
