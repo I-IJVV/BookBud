@@ -226,7 +226,7 @@
           '已读 ' + (b.progressPct || 0) + '% · 划批 ' + (b.annotationCount || 0) + ' 条' +
           (b.lastPos ? '<br>上次停在第 ' + ((b.lastPos.chapter || 0) + 1) + ' 章' : '') +
           (b.totalReadMs ? '<br>累计 ' + fmtDur(b.totalReadMs) : '') +
-          '</div></div></div>';
+          '</div></div><button class="book-more" aria-label="书籍详情与目录">⋯</button></div>';
       }).join("");
     } catch (e) {
       grid.innerHTML = '<div class="empty-tip">加载失败：' + esc(e.message) + '</div>';
@@ -235,7 +235,7 @@
 
   $("shelf-grid").addEventListener("click", function (e) {
     var card = e.target.closest(".book-card");
-    if (card) openBookPanel(card.dataset.bookId);
+    if (card) openBookPanel(card.dataset.bookId, !e.target.closest(".book-more"));
   });
 
   $("imp-btn").addEventListener("click", function () { $("imp-file").click(); });
@@ -250,7 +250,7 @@
       if (!r.ok) throw new Error(json.error || r.status);
       toast("《" + json.book.title + "》导入好了，共" + json.book.chapterCount + "章");
       loadShelf();
-      window.BBManager?.imported(json.book);
+
     } catch (err) {
       toast("导入失败：" + err.message);
     }
@@ -291,13 +291,14 @@
     if (selMenuEl) selMenuEl.classList.remove("open");
     hideReturnPosBtn();
     // 立即清空图谱/伏笔区，避免残留上一本书的人物与提示
+    window.atlasView?.renderClues(R.knowledge);
     var fsl = $("fs-list"); if (fsl) fsl.innerHTML = "";
     var fsc = $("fs-count"); if (fsc) fsc.textContent = "";
     if (R.graph) R.graph.update(R.knowledge);
     renderEntityCard(null);
   }
 
-  async function openBookPanel(bookId) {
+  async function openBookPanel(bookId, resume) {
     var book = R.books.find(function (b) { return b.bookId === bookId; });
     if (!book) { await loadShelf(); book = R.books.find(function (b) { return b.bookId === bookId; }); }
     if (!book) return;
@@ -313,13 +314,14 @@
     $("bk-title").textContent = book.title;
     refreshBookMeta();
     R.panelMode = "annos";
-    overlayBook.classList.add("open");
+    if (!resume) overlayBook.classList.add("open");
     try {
       var results = await Promise.all([
         apiGet("/book/" + bookId),
         apiGet("/annotations/" + bookId),
         apiGet("/bookmarks/" + bookId),
       ]);
+      if (R.book !== book) return;
       var detail = results[0], annos = results[1], marks = results[2];
       R.manifest = detail.manifest;
       R.marks = marks.bookmarks || [];
@@ -329,6 +331,7 @@
       R.book.lastOpenedAt = detail.lastOpenedAt;
       R.book.totalReadMs = detail.totalReadMs;
       R.annos = annos.annotations || [];
+      if (resume) return continueReading();
       refreshBookMeta();
       renderBookList();
     } catch (e) {
@@ -396,11 +399,12 @@
   });
   $("bk-toc-btn").addEventListener("click", function () { R.panelMode = R.panelMode === "toc" ? "annos" : "toc"; renderBookList(); });
   $("bk-mark-btn").addEventListener("click", function () { R.panelMode = R.panelMode === "marks" ? "annos" : "marks"; renderBookList(); });
-  $("bk-read-btn").addEventListener("click", function () {
+  function continueReading() {
     var pos = R.book.lastPos;
-    if (pos && Number.isInteger(pos.chapter)) enterReader(pos.chapter, pos.seqTop);
-    else enterReader(0, 0);
-  });
+    if (pos && Number.isInteger(pos.chapter)) return enterReader(pos.chapter, pos.seqTop);
+    return enterReader(0, 0);
+  }
+  $("bk-read-btn").addEventListener("click", continueReading);
   $("bk-list").addEventListener("click", function (e) {
     var toc = e.target.closest(".toc-item");
     if (toc) { enterReader(Number(toc.dataset.ch), null); return; }
@@ -521,6 +525,7 @@
     if (R.knowledge.cursorSeq > R.cursorSeq) {
       // 回拖立即清空后文，避免请求等待期间仍能看到已撤回的节点、档案和事件。
       R.knowledge = { entities: [], relations: [], events: [], cursorSeq: R.cursorSeq, stats: {} };
+      window.atlasView?.renderClues(R.knowledge);
       if (R.graph) R.graph.update(R.knowledge);
       renderEntityCard(null);
       $("fs-list").replaceChildren();
@@ -569,7 +574,7 @@
     } else {
       $("graph-hint").textContent = "进度 seq " + R.knowledge.cursorSeq +
         " · 已解锁人物 " + (s.unlockedEntities || 0) + " / " + (s.totalEntities || 0) +
-        " · 关系 " + (s.unlockedRelations || 0) + " 条 · 点击人物节点看档案卡";
+        " · 关系 " + (s.unlockedRelations || 0) + " 条";
     }
     if (R.selectedEntityId && !R.knowledge.entities.some(function (e) { return e.id === R.selectedEntityId; })) {
       R.selectedEntityId = null;
@@ -595,6 +600,7 @@
   }
 
   function renderForeshadows() {
+    if (window.atlasView) return window.atlasView.renderClues(R.knowledge);
     var events = R.knowledge.events || [];
     var dynamic = R.knowledge.stats && R.knowledge.stats.dynamic;
     var resolvedCount = events.filter(function (e) { return e.resolved; }).length;
@@ -640,7 +646,7 @@
         }).catch(function () {
           $("graph-hint").textContent = "离线 ECharts 加载失败（/vendor/echarts.min.js）";
         });
-      } else {
+      } else if(tab.dataset.tab==="clues"){ renderForeshadows(); } else {
         scrollChatToBottom();
       }
     });
@@ -681,24 +687,48 @@
       var next = Math.max(280, Math.min(maxW, Math.round(w)));
       panel.style.width = next + "px";
       settings.sideWidth = next;
-      saveSettings();
-      if (R.graph) R.graph.resize();
     }
     panel.style.width = (settings.sideWidth || 392) + "px";
     resizer.addEventListener("mousedown", function (e) {
+      if (e.button!==0 || e.target.closest("button") || panel.classList.contains("at-expanded")) return;
+      var anchor=currentParaRange();
+      var frame=0, width=0;
       R.resizing = true;
+      reader.classList.add("resizing");
       e.preventDefault();
       document.body.style.cursor = "col-resize";
       var startX = e.clientX;
       var startW = panel.getBoundingClientRect().width;
-      function onMove(ev) { applyWidth(startW + (startX - ev.clientX)); }
+      function paint() {
+        frame=0;
+        applyWidth(width);
+        if (!anchor || !R.chapters[R.ch]) return;
+        var idx=anchor.seqStart-R.chapters[R.ch].baseSeq;
+        if(isScrollMode()) {
+          var p=rFlow.querySelector('p[data-i="'+idx+'"]');
+          if(p) rViewport.scrollTop=p.offsetTop-rFlow.offsetTop;
+        } else {
+          paginate();
+          gotoPage(R.paraPages[idx]?.start || 0,{silentIfSame:false});
+        }
+        R.graph?.resize();
+      }
+      function onMove(ev) {
+        width=startW+startX-ev.clientX;
+        if(!frame) frame=requestAnimationFrame(paint);
+      }
       function onUp() {
+        if(frame){cancelAnimationFrame(frame);paint();}
+        saveSettings();
+        reader.classList.remove("resizing");
         R.resizing = false;
+        window.removeEventListener("blur",onUp);
         document.body.style.cursor = "";
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
-        if (R.manifest && reader.classList.contains("open")) relayout();
+        if (R.manifest && reader.classList.contains("open")) relayout(anchor);
       }
+      window.addEventListener("blur",onUp);
       window.addEventListener("mousemove", onMove);
       window.addEventListener("mouseup", onUp);
     });
@@ -963,7 +993,7 @@
     var progress = range && R.manifest ? fmtProgressPct((range.seqStart + 1) / R.manifest.paraCount) : "0%";
     rFoot.textContent = (clamped + 1) + "/" + R.pages + " · " + (ch ? ch.title : "") + " · " + progress;
     updateMarkBtn();
-    if (range) {
+    if (range && !R.resizing) {
       // 自动跟随模式下：翻页推进 furthestSeq 与 cursorSeq（range.seqEnd 超过 furthestSeq 时立即更新滑块与后端 beat）
       advanceCursorFromReading(range.seqEnd);
       sendBeat("page", range);
@@ -1004,7 +1034,7 @@
   }
 
   function sendBeat(event, range) {
-    if (!R.book) return;
+    if (!R.book || R.resizing) return;
     var payload = (event === "open" || event === "close")
       ? { bookId: R.book.bookId, event: event }
       : beatPayload(event, range);
@@ -1044,7 +1074,7 @@
     R.beatTimer = null;
   }
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden && R.sessionOpen && R.book) {
+    if (document.hidden && R.sessionOpen && R.book && !R.resizing && !window.BBManager?.blocked()) {
       try { navigator.sendBeacon(API + "/beat", new Blob([JSON.stringify(beatPayload("beat"))], { type: "application/json" })); } catch (e) { /* ignore */ }
     }
   });
@@ -1062,8 +1092,7 @@
     var active = document.activeElement;
     if (active && active.blur && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")) active.blur();
     reader.classList.remove("open");
-    // 返回书架时一并刷新书库列表（新导入/外部放入的书籍立即可见），再打开书籍面板
-    loadShelf().then(function () { if (R.book) openBookPanel(R.book.bookId); }).catch(function () { if (R.book) openBookPanel(R.book.bookId); });
+    loadShelf();
   }
 
   /* ══════════ 书签 ══════════ */
@@ -1178,6 +1207,7 @@
   }
 
   reader.addEventListener("click", async function (e) {
+    if (e.target.closest("#side-reopen-btn")) return;
     if (e.target.closest("#r-back")) { exitReader(); return; }
     if (e.target.closest("#r-mark")) { toggleBookmark(); return; }
     if (e.target.closest("#resync-btn")) { resyncCursor(); return; }
@@ -1332,7 +1362,7 @@
   // 竖直滚动模式下节流同步当前可见段落进度与心跳
   var scrollSyncTimer = null;
   rViewport.addEventListener("scroll", function () {
-    if (!reader.classList.contains("open") || !isScrollMode()) return;
+    if (R.resizing || !reader.classList.contains("open") || !isScrollMode()) return;
     if (R.hlPopSeq !== null) hideHlPop();
     if (scrollSyncTimer) return;
     scrollSyncTimer = setTimeout(function () {
@@ -1599,7 +1629,7 @@
     scanTimer=setTimeout(()=>{if (R.book && reader.classList.contains("open")) requestHighlights(R.ch);},1800);
   }
   async function requestHighlights(chapterIdx) {
-    if (window.BBManager?.blocked() || !R.book) return;
+    if (!R.book || (window.BBManager && (!window.BBManager.allowed() || window.BBManager.blocked()))) return;
     const cap=R.cursorSeq;
     if (window.BBManager && R.highlights[chapterIdx]?.scannedTo < cap) delete R.highlights[chapterIdx];
     if (!R.book) return;
@@ -1654,7 +1684,7 @@
     opts = opts || {};
     var bookId = R.book && R.book.bookId;
     if (!bookId || !anno) return null;
-    await window.BBManager?.beforeAI();
+    if (window.BBManager && !(await window.BBManager.beforeAI())) return null;
     if (bookId!==R.book?.bookId) return null;
     var startedAt = Date.now();
     var targetDelay = chatTargetDelay();
@@ -2399,7 +2429,7 @@
     if (!text) return;
     const sendingBook=R.book;
     R.chatSending=true;
-    await window.BBManager?.beforeAI();
+    if (window.BBManager && !(await window.BBManager.beforeAI())) { R.chatSending=false; return; }
     if (sendingBook!==R.book) { R.chatSending=false; return; }
     input.value = "";
     autoGrowChatInput();
@@ -2536,6 +2566,7 @@
   }
 
   async function openPersonaDlg() {
+    $("theme-dlg").classList.remove("open");
     $("persona-dlg").classList.add("open");
     await loadPersonas();
     renderPersonaList();
@@ -2613,6 +2644,7 @@
 
   function offlineLabel(cfg){ return cfg?.mode==="mock" ? "Mock 演示模式" : "本地阅读（AI 未连接）"; }
   async function openLlmDlg() {
+    $("theme-dlg").classList.remove("open");
     resetModelPicker();
     $("llm-dlg").classList.add("open");
     var tr = $("llm-test-result");
@@ -2645,6 +2677,7 @@
     try {
       var res = await apiPost("/llm-config", patch);
       R.llmConfig = res;
+      await window.BBManager?.syncConsent();
       $("llm-dlg").classList.remove("open");
       toast("已保存：" + (res.mode === "live" ? "Live 模式" : offlineLabel(R.llmConfig)));
       updateChatStatus(null);
@@ -2654,6 +2687,7 @@
     try {
       var res = await apiPost("/llm-config", { apiKey: "", baseUrl: "", model: "" });
       R.llmConfig = res;
+      await window.BBManager?.syncConsent();
       resetModelPicker();
       $("llm-base").value = "";
       $("llm-model").value = "";
@@ -2867,7 +2901,7 @@
         await refreshAnnos({ rerender: true });
         // 新建批注成功后自动触发书友 AI 评论（2–3s 拟人延迟 + 防剧透）
         var newAnno = created && created.annotation;
-        if (newAnno) {
+        if (newAnno && (!window.BBManager || window.BBManager.allowed())) {
           var localAnno = (R.annos || []).find(function (a) { return a.id === newAnno.id; }) || newAnno;
           if (!localAnno.comments) localAnno.comments = newAnno.comments || [];
           R.annoAiSending = true;
@@ -3015,7 +3049,7 @@
     advanceCursorFromReading(currentParaRange()?.seqEnd ?? 0);
     scheduleHighlights();
   }});
-  window.BookBudAtlas?.({R,jumpToSeq,returnToPrevPos,setCursorManual,refreshCursorDependents,updateCursorUi,seqToChapter,toast,closeSelMenu});
+  window.BookBudAtlas?.({R,jumpToSeq,returnToPrevPos,setCursorManual,refreshCursorDependents,updateCursorUi,seqToChapter,toast,closeSelMenu,relayoutAfterDomShift});
   applyTheme();
   applyReadingMode();
   applyTypography();

@@ -63,12 +63,12 @@
             <input type="range" class="cursor-slider" id="cursor-slider" min="0" max="0" value="0" step="1" title="拖动调整 AI 阅读进度（不跳转正文）">
           </div>
           <button class="resync-btn" id="resync-btn" style="display:none" disabled title="恢复自动跟随阅读进度">恢复同步</button>
-          <button class="resync-btn" id="side-reopen-btn" style="display:none" title="展开右侧伴读面板">⟨ 伴读面板</button>
           <button class="resync-btn" id="theme-btn" title="阅读设置">设置</button>
           <div class="r-mark" id="r-mark" title="书签">&#x2691;&#xFE0E;</div>
         </div>
       </div>
 
+      <button class="resync-btn" id="side-reopen-btn" style="display:none" title="展开右侧伴读面板">‹ 伴读面板</button>
       <div class="reader-viewport" id="r-viewport">
         <div class="reader-flow" id="r-flow"></div>
       </div>
@@ -98,11 +98,10 @@
     <aside class="side-panel" id="side-panel">
       <div class="side-head">
         <div class="side-tabs">
-          <button class="side-tab on" data-tab="chat">AI 书友伴读</button>
-          <button class="side-tab" data-tab="graph">人物关系图谱</button>
+          <button class="side-tab on" data-tab="chat">AI 伴读</button>
+          <button class="side-tab" data-tab="graph">人物图谱</button>
+          <button class="side-tab" data-tab="clues">伏笔</button>
         </div>
-        <button class="side-tool" id="persona-btn" title="AI 书友人格">🎭 人格</button>
-        <button class="side-tool" id="llm-config-btn" title="配置大模型">⚙ 设置</button>
         <button class="side-tool" id="side-collapse-btn" title="折叠右侧面板">⟩</button>
       </div>
       <div class="side-body">
@@ -121,6 +120,7 @@
           </div>
         </div>
 
+        <div class="tab-pane" id="pane-clues"></div>
         <!-- Tab 2：动态人物关系图谱 -->
         <div class="tab-pane" id="pane-graph">
           <div class="graph-wrap">
@@ -211,7 +211,7 @@
 <!-- ══ LLM 配置弹窗 ══ -->
 <div class="dlg-mask" id="llm-dlg">
   <div class="dlg">
-    <div class="dlg-title">AI 书友 · 大模型设置 <span class="x" id="llm-close">✕</span></div>
+    <div class="dlg-title">统一模型设置 <span class="x" id="llm-close">✕</span></div>
     <div class="dlg-status mock" id="llm-status">本地阅读</div>
     <div class="dlg-field"><label>Base URL（OpenAI 兼容端点，如 https://api.deepseek.com/v1）</label><input id="llm-base" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off"></div>
     <div class="dlg-field"><label>API Key（仅保存在本机 data/config.json）</label><input id="llm-key" type="password" placeholder="留空则沿用 .env / 现有配置" autocomplete="off"></div>
@@ -226,7 +226,7 @@
       <button type="button" id="llm-test">测试连接</button>
       <span class="dlg-test-result" id="llm-test-result"></span>
     </div>
-    <div class="dlg-tip">无需密钥即可阅读和查看本地图谱。配置模型后，伴读和随评会把相关正文发送至所选服务。</div>
+    <div class="dlg-tip">无需密钥即可阅读和查看本地图谱。伴读、随评与知识库共用此配置。首次使用需同意云端上传协议。</div>
     <div class="dlg-btns">
       <button id="llm-clear">清空本地配置</button>
       <button id="llm-cancel">取消</button>
@@ -257,6 +257,7 @@
       <div class="stepper"><button id="lh-dec">−</button><span class="val" id="lh-val"></span><button id="lh-inc">＋</button></div>
     </div>
     <div class="dlg-tip" style="margin-top:8px">分页模式支持键盘方向键 / 鼠标左右点击 / 滚轮翻页；竖直模式类似文档连续下滑阅读。翻页心跳仅更新本地进度（0 Token）。</div>
+    <div class="ai-settings"><button id="persona-btn">书友人格</button><button id="llm-config-btn">模型设置</button></div>
     <div class="dlg-btns"><button class="pri" id="theme-ok">好了</button></div>
   </div>
 </div>

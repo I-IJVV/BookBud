@@ -1,5 +1,16 @@
 #pane-graph {color:var(--text);background:var(--panel)}
-#pane-graph.at-wide {position:fixed;inset:0;z-index:90;background:var(--bg-grad);padding:clamp(10px,2vw,32px)}
+#at-toggle {position:absolute;display:none;left:50%;top:42%;transform:translate(-50%,-50%);width:21px;height:41px;padding:0;border:1px solid var(--border);border-radius:12px;color:var(--accent);background:var(--panel);align-items:center;justify-content:center;box-shadow:0 2px 8px var(--shadow);cursor:pointer}
+#at-toggle:hover {background:var(--accent-soft)}
+.reader-body:has(#pane-graph.on) #at-toggle {display:flex}
+.reader-body.at-expanded::after {content:"";flex:0 0 var(--at-space)}
+.at-expanded #side-panel {position:absolute;inset:0;width:auto!important;max-width:none;z-index:85}
+.at-expanded #side-resizer {position:absolute;left:0;top:0;bottom:0;width:0;margin:0;z-index:86}
+.at-expanded #at-toggle {left:0;transform:translateY(-50%) rotate(180deg);border-radius:12px 0 0 12px}
+#pane-clues {overflow:auto;overflow-wrap:anywhere}
+#pane-clues .at-bar {padding:16px;justify-content:space-between;margin-bottom:12px;color:var(--muted)}
+#pane-clues .fs-list {flex-shrink:0}
+#pane-clues button {font:inherit;font-size:12px;color:var(--accent);text-align:left;padding:6px 0}
+#pane-clues button:hover {text-decoration:underline}
 #pane-graph .graph-canvas {min-height:88px;background:radial-gradient(circle,var(--paper-line) 1px,transparent 1.2px) 50% 50% / 20px 20px}
 #pane-graph .graph-wrap {position:relative;overflow:hidden}
 #pane-graph .foreshadows {max-height:25%;flex:none}
@@ -13,8 +24,6 @@
 #pane-graph button:disabled {cursor:default;color:var(--faint);opacity:.65}
 #pane-graph button.at-cite {padding:3px 0;text-align:left}
 #pane-graph #at-dismiss {font:20px/1 sans-serif;margin-left:auto}
-#pane-graph #at-full {border:1px solid var(--border)}
-#pane-graph #at-play {background:var(--accent);color:var(--accent-text);padding:5px 10px}
 .at-degrees {display:flex;gap:4px;margin:4px 0 8px}
 .at-bar,.at-rail>div {display:flex;align-items:center;gap:5px;font-size:12px}
 .at-bar {padding:9px 12px;border-bottom:1px solid var(--border-soft)}
@@ -23,21 +32,22 @@
 .at-rail {padding:9px 14px 0;border-top:1px solid var(--border-soft)}
 #at-ch {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
 #at-range {display:block;margin:5px 0;width:100%;accent-color:var(--accent);cursor:pointer}
-#pane-graph.at-wide .graph-wrap {border:1px solid var(--border);background:var(--panel);box-shadow:0 8px 30px var(--shadow);border-radius:16px}
 #pane-graph.at-wide .at-bar {padding:14px 20px}
 #pane-graph.at-wide .at-bar b {font-size:19px;letter-spacing:.12em}
 #pane-graph.at-wide .at-rail {padding:12px 20px 6px}
 @media (min-width:760px) {
-  #pane-graph.at-wide .graph-wrap {display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,28vw,410px);grid-template-rows:auto minmax(0,1fr) auto auto auto}
+  #pane-graph.at-wide .graph-wrap:has(.entity-card.open) {display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,28vw,410px);grid-template-rows:auto minmax(0,1fr) auto auto auto}
   .at-wide .at-bar {grid-column:1/-1;grid-row:1}
   .at-wide .graph-canvas {grid-column:1;grid-row:2}
   .at-wide .graph-empty {grid-column:1;grid-row:3}
   .at-wide .at-rail {grid-column:1;grid-row:4}
   .at-wide .graph-hint {grid-column:1;grid-row:5}
-  #pane-graph.at-wide .entity-card,#pane-graph.at-wide .foreshadows {grid-column:2;grid-row:2/-1;max-height:none;border-left:1px solid var(--border-soft)}
-  #pane-graph.at-wide .entity-card.open {z-index:1;font-size:14px;padding:18px}
-  #pane-graph.at-wide .entity-card.open+.foreshadows {visibility:hidden}
+  #pane-graph.at-wide .at-dossier {grid-column:2;grid-row:2/-1;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--border-soft)}
+  #pane-graph.at-wide .entity-card {flex:1;max-height:none}
+  #pane-graph.at-wide .entity-card.open {font-size:14px;padding:18px}
+  #pane-graph.at-wide .foreshadows {background:var(--card);max-height:45%;padding-bottom:12px}
   #pane-graph.at-wide .ec-name {font-size:21px}
 }
 @keyframes at-in {from {opacity:.3;transform:translateY(4px)}}
 .at-merging {position:absolute;top:0;left:0;pointer-events:none;color:var(--accent-text);background:var(--accent);border-radius:30px;padding:7px 12px;font-size:13px}
+.at-dossier {display:contents}

@@ -29,18 +29,18 @@ async function run(){
       throw Error(selector+" timeout "+errors.join(" "));
     }
     (await wait('.book-card[data-book-id="tide"]')).click();
-    (await wait("#overlay-book.open .bb-entry")).click();
-    await wait("#bb-plan");
-    assert.equal(get("#bb-plan").value,"follow");
-    get("#bb-start").click();
-    await wait("#bb-model-details[open]");
-    assert.match(get("#bb-error").textContent,/密钥/);
-    get("#bb-close").click();
-    get("#bk-read-btn").click();
+
     await wait("#r-flow p");
+    assert(!get("dialog"));
     get("#theme-btn").click();
     (await wait("#theme-dlg.open .bb-entry")).click();
-    await wait("#bb-plan");
+    await wait("#bb-start");
+    assert(!get("#bb-independent"));
+    assert(get("dialog").textContent.includes("2,000"));
+    get("#bb-start").click();
+    await wait("#bb-model-details[open]");
+    await wait("#bb-error:not(:empty)");
+    assert.match(get("#bb-error").textContent,/密钥/);
     assert(get("#bb-status").textContent.includes("5 章"));
     get("#bb-accept").click();
     assert(!get("dialog"));

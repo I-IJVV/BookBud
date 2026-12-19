@@ -326,6 +326,17 @@ async function handleApi(req, res, url, p) {
     });
   }
 
+  const consent = require("./lib/consent");
+  if (p === "/api/consent") {
+    if(req.method==="GET") return send(res,200,consent.status());
+    if(req.method==="POST") {
+      if(req.headers.origin && req.headers.origin!=="http://"+req.headers.host) return send(res,403,{error:"仅限本机"});
+      return send(res,200,consent.set(await readBody(req)));
+    }
+  }
+  if (req.method==="POST" && (p==="/api/chat" || p==="/api/highlights" || p.endsWith("/ai-reply"))
+      && llm.resolveConfig().mode==="live" && !consent.allowed())
+    return send(res,403,{error:"请先同意云端上传协议"});
   if (req.method === "POST" && p === "/api/builder") {
     if (req.headers.origin && req.headers.origin !== "http://" + req.headers.host)
       return send(res, 403, { error: "仅限本机阅读器" });
@@ -551,7 +562,9 @@ async function handleApi(req, res, url, p) {
   if (req.method === "POST" && p === "/api/llm-config") {
     try {
       const body = await readBody(req);
+      const oldUrl=llm.resolveConfig().baseUrl;
       const saved = llm.saveConfig(body);
+      if(oldUrl!==saved.baseUrl || !saved.hasApiKey) consent.set({accepted:false});
       return send(res, 200, saved);
     } catch (error) {
       return send(res, error.status || 400, { error: String(error?.message || error) });

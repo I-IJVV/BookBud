@@ -541,3 +541,19 @@ button { cursor: pointer; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Leave the reopening control accessible even when the top bar is hidden. */
+#side-reopen-btn {position:absolute;right:16px;top:11px;z-index:14;min-height:30px;color:var(--accent);box-shadow:0 1px 6px var(--shadow)}
+.reader-main:has(#side-reopen-btn:not([style*="none"])) .reader-top{padding-right:118px}
+.reader-main{container-type:inline-size}
+@container(max-width:780px){.cursor-slider{width:clamp(65px,18cqw,150px)}.r-title{min-width:0}.ci-label{display:none}.cursor-bar{gap:5px}}
+.side-tabs{justify-content:space-around}
+.side-tab{white-space:nowrap;padding-inline:5px}
+.ai-settings{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.ai-settings button{flex:1;white-space:nowrap;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:9px;font-size:13px;padding:9px 10px;margin:0;width:auto}
+.ai-settings button:hover{background:var(--accent);color:var(--accent-text)}
+#theme-dlg>div{max-height:90vh;overflow:auto}
+.book-card{position:relative;padding-right:40px}
+.book-more{position:absolute;right:8px;top:8px;border:0;border-radius:7px;background:transparent;color:var(--muted);padding:5px 8px}
+.book-more:hover{background:var(--border-soft);color:var(--accent)}
+.reader.resizing .reader-viewport{scroll-behavior:auto}

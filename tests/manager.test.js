@@ -15,40 +15,52 @@ async function check(){
   const book={bookId:"demo",title:"测试"};
   const manifest={...book,chapterCount:50,chapters:Array.from({length:50},(_,i)=>({idx:i,baseSeq:i*3,paraCount:3,paragraphs:["文","字","章"]}))};
   const R={sessionOpen:true,book,manifest,chapters:manifest.chapters,lockMode:"auto",ch:0};
-  const status={...book,completed:2,total:50,target:2,state:"done",follow:true,config:{baseUrl:"https://example.com",model:"model",hasKey:true},logs:[]};
+  const status={...book,completed:0,total:50,target:0,targetSeq:-1,state:"idle",follow:false,config:{baseUrl:"https://example.com",model:"model",hasKey:true},logs:[]};
   const calls=[];
+  const consent={accepted:false,hasKey:true,baseUrl:"https://example.com"};
   const M=w.BBManager;
-  M.init({R,apiGet:async()=>({manifest}),apiPost:async(url,body)=>{
+  M.init({R,apiGet:async url=>url==="/consent"?{...consent}:{manifest},apiPost:async(url,body)=>{
     calls.push(body);
+    if(url==="/consent")return Object.assign(consent,body);
     if(body.action==="jobs")return{jobs:[status]};
+    if(body.action==="start")Object.assign(status,{state:"done",follow:true,targetSeq:body.cursorSeq+10});
     return status;
   },toast:()=>{},currentParaRange:()=>({seqEnd:R.ch*3+2}),loadKnowledge:()=>{}});
   await wait();
-  await M.imported(book);
-  assert.equal($("bb-plan").value,"follow");
-  assert.equal($("bb-mode").value,"strict");
-  $("bb-start").click();await wait();
-  const dialog=d.querySelector("dialog:last-of-type");
-  assert(dialog.textContent.includes("https://example.com"));
-  dialog.querySelector("button").click();await wait();
-  assert(!calls.some(c=>c.action==="start"));
-  $("bb-close").click();
+  assert(!d.querySelector("dialog"));
+  assert.equal(M.mode(),"strict");
+  assert(!M.allowed());
   function page(ch){
     R.ch=ch;
     M.beat({bookId:book.bookId,event:"page",chapter:ch,seqStart:ch*3,seqEnd:ch*3+2});
   }
-  page(0);time+=5000;page(1);await wait();
+  page(0);await wait();
+  assert(!calls.some(c=>c.action==="start"));
+  const denied=M.beforeAI();await wait();
+  const dialog=d.querySelector("dialog");
+  assert(dialog.textContent.includes("https://example.com"));
+  dialog.querySelector("button").click();
+  assert.equal(await denied,false);
+  assert(!M.allowed());
+  const agreed=M.beforeAI();await wait();
+  d.querySelector("dialog button.primary").click();
+  assert.equal(await agreed,true);
+  assert(M.allowed());
+  assert(!M.allowed("other"));
+  assert.equal(calls.find(c=>c.action==="start").cursorSeq,2);
+  time+=5000;page(1);await wait();
   assert.equal(M.furthest(),5);
-  assert.equal(calls.find(c=>c.action==="auto").target,3);
+  assert.equal(calls.find(c=>c.action==="auto").cursorSeq,5);
   time+=60000;page(29);time+=60000;page(29);
   assert(M.blocked());
   assert.equal(M.furthest(),5);
   assert.equal(calls.filter(c=>c.action==="auto").length,1);
   const prompt=M.beforeAI();await wait();
-  assert(d.querySelector("dialog").textContent.includes("第 30 章"));
+  assert(d.querySelector("dialog").textContent.includes("补齐"));
   d.querySelector("dialog button.primary").click();await prompt;
-  assert.equal(calls.find(c=>c.action==="start").target,30);
+  assert.equal(calls.filter(c=>c.action==="start").at(-1).cursorSeq,89);
   assert.equal(M.furthest(),89);
-  console.log("管理界面通过：云解析二次确认、随读预取、跳章保护及显式补齐");
+  assert.equal(calls.filter(c=>c.accepted).length,1);
+  console.log("管理界面通过：首次授权、按书启用、随读预取、跳章保护及显式补齐");
 }
 check().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>dom.window.close());

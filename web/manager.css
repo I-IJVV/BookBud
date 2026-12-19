@@ -10,13 +10,13 @@
 .bb-manager header,.bb-manager footer,.bb-manager .bb-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bb-manager header {justify-content:space-between}
 .bb-manager footer {justify-content:flex-end;margin-top:18px}
-.bb-manager button,.bb-entry,.bb-manager input,.bb-manager select {padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);font:13px var(--font-sans)}
+.bb-manager button,.bb-manager input,.bb-manager select {padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);font:13px var(--font-sans)}
 .bb-manager input,.bb-manager select {width:100%;background:var(--panel);user-select:text}
 .bb-manager .bb-row select {flex:1}
 .bb-manager input[type=number] {width:90px}
 .bb-manager input[type=checkbox] {width:auto;vertical-align:middle;accent-color:var(--accent)}
 .bb-manager button.primary {background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
-.bb-manager button:hover,.bb-entry:hover {border-color:var(--accent)}
+.bb-manager button:hover {border-color:var(--accent)}
 .bb-manager header button {background:none;border:none;color:var(--muted);font-size:20px;padding:0 6px}
 .bb-manager p {margin:10px 0;color:var(--text-soft);overflow-wrap:anywhere}
 .bb-manager small {font-size:12px;color:var(--quote)}
@@ -31,6 +31,4 @@
 .bb-manager details[open] summary {margin-bottom:10px;color:var(--accent)}
 .bb-manager pre {user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.8 var(--font-sans);max-height:140px;overflow:auto;margin-top:10px}
 #bb-error {color:var(--human-ring)}
-.dlg .bb-entry {display:block;width:100%;padding:10px 12px;background:var(--accent-soft);color:var(--accent);text-align:left;margin:0 0 14px}
 #theme-dlg .dlg {max-height:92vh;overflow:auto}
-.panel-btns button.bb-entry {white-space:nowrap}

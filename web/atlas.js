@@ -4,18 +4,23 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     refreshCursorDependents, updateCursorUi, seqToChapter, toast, closeSelMenu}) {
   const $ = id => document.getElementById(id);
   const pane = $("pane-graph"), wrap = pane.querySelector(".graph-wrap"), card = $("entity-card");
+  const dossier = document.createElement("div");
+  dossier.className = "at-dossier";
+  wrap.appendChild(dossier);
+  dossier.append(card,$("foreshadows"));
+  $("foreshadows").hidden = true;
   const escape = text => String(text ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const tab = document.querySelector('[data-tab="graph"]');
-  let all = false, depth = 0, book, playing = false, timer, origin, pending, busy = false;
+  let all = false, depth = 0, book, timer, origin, pending, busy = false;
   let activeData = {}, eventKind = "event", eventLimit = 30;
   wrap.insertAdjacentHTML("afterbegin", `
     <div class="at-bar">
       <b>人物关系</b><span id="at-count"></span>
-      <button id="at-all">展开全部</button><button id="at-full" aria-label="切换全屏图谱">⛶ 全屏</button>
+      <button id="at-all">展开全部</button>
     </div>`);
   $("graph-canvas").insertAdjacentHTML("afterend", `
     <div class="at-rail">
-      <div><button id="at-play">▶ 演进</button><span id="at-ch"></span><button id="at-back" hidden>↩ 返回阅读</button></div>
+      <div><span id="at-ch"></span><button id="at-back" hidden>↩ 返回阅读</button></div>
       <input id="at-range" min="0" max="0" value="0" type="range" aria-label="回看已读情节">
     </div>`);
   const slider = $("at-range");
@@ -29,14 +34,12 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
   function sync() {
     slider.max = ceiling();
     slider.value = Math.min(+slider.max, R.cursorSeq);
-    $("at-play").disabled = slider.disabled = !+slider.max;
+    slider.disabled = !+slider.max;
     $("at-ch").textContent = chapter(+slider.value);
     $("at-back").hidden = !origin;
   }
   function stop() {
     clearTimeout(timer);
-    playing = false;
-    $("at-play").textContent = "▶ 演进";
   }
   function reset() {
     stop();
@@ -45,8 +48,7 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     depth = 0;
     all = false;
     eventLimit = 30;
-    pane.classList.remove("at-wide");
-    $("at-full").textContent = "⛶ 全屏";
+    if (wide()) expand(false);
   }
   async function seek(seq) {
     if (!R.manifest || !pane.classList.contains("on")) return stop();
@@ -105,35 +107,33 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     timer = setTimeout(() => seek(dest), 100);
   };
   slider.onchange = () => { stop(); seek(+slider.value); };
-  $("at-play").onclick = async () => {
-    if (playing) return stop();
-    playing = true;
-    $("at-play").textContent = "Ⅱ 暂停";
-    async function advance(start) {
-      if (!playing || !R.manifest) return;
-      const ch = seqToChapter(R.cursorSeq);
-      const end = ch.baseSeq + ch.paraCount - 1;
-      const next = R.manifest.chapters[ch.idx + 1];
-      const target = start ? 0 : end > R.cursorSeq ? end : next ? next.baseSeq + next.paraCount - 1 : ceiling();
-      await seek(target);
-      if (!playing || target >= ceiling()) return stop();
-      timer = setTimeout(() => advance(false), 1900);
-    }
-    await advance(R.cursorSeq >= ceiling());
-  };
-  const wide = () => pane.classList.contains("at-wide");
+  const resizer = $("side-resizer"), body = resizer.parentElement;
+  resizer.insertAdjacentHTML("beforeend", `
+    <button id="at-toggle" aria-label="拉开图谱" aria-expanded="false">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M10 3 5 8l5 5" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>`);
+  const toggle = $("at-toggle");
+  const wide = () => body.classList.contains("at-expanded");
   function expand(yes) {
+    if (wide() === yes) return;
+    if (yes) {
+      const gap = body.clientWidth - $("reader-main").offsetWidth;
+      body.style.setProperty("--at-space",gap+"px");
+    }
+    body.classList.toggle("at-expanded", yes);
     pane.classList.toggle("at-wide", yes);
-    $("at-full").textContent = yes ? "↙ 收起" : "⛶ 全屏";
+    toggle.setAttribute("aria-expanded", String(yes));
+    toggle.setAttribute("aria-label", yes ? "收回图谱" : "拉开图谱");
     R.graph?.resize();
-    redraw();
+    if (pane.classList.contains("on") && R.manifest && book === R.book?.bookId) redraw();
   }
-  $("at-full").onclick = () => expand(!wide());
-  const resizer = $("side-resizer");
-  resizer.addEventListener("mousedown", () => {
-    if (!pane.classList.contains("on")) return;
-    window.addEventListener("mouseup", e => { if (e.clientX < innerWidth * .28) expand(true); }, {once:true});
-  });
+  toggle.onmousedown = e => e.stopPropagation();
+  toggle.onclick = () => expand(!wide());
+  for (const el of document.querySelectorAll('.side-tab:not([data-tab="graph"]), #side-collapse-btn')) {
+    el.addEventListener("click", () => expand(false),true);
+  }
   window.addEventListener("keydown", e => {
     if (!wide() || document.querySelector(".dlg-mask.open,dialog[open]")) return;
     if (e.key === "Escape") expand(false);
@@ -194,11 +194,11 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     queueMicrotask(() => {
       if (activeData !== data || R.knowledge !== data || data.cursorSeq > R.cursorSeq) return;
       renderCard(selected);
-      renderEvents(data);
+      renderEvents(data, selected);
     });
     return {...data, entities: visible, relations: relations.filter(r => ids.has(r.source) && ids.has(r.target))};
   }
-  window.atlasView = {pick,project,labels: () => wide() || depth === 1};
+  window.atlasView = {pick,project,renderClues,labels: () => wide() || depth === 1};
 
   function cite(seq, text) {
     return Number.isInteger(seq) && seq >= 0 && seq <= R.cursorSeq ?
@@ -223,8 +223,7 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
       return `<div>${cite(r.evidenceSeq ?? r.startSeq,r.label)} ${r.directed ? (forward ? "→":"←") : "·"}
         <button data-person="${escape(other)}">${escape(names.get(other))}</button></div>`;
     }))].join("");
-    const events = activeData.events.filter(ev => ev.participants?.includes(e.id));
-    const history = [...profiles.map(p => [p.uptoSeq,p.summary]),...events.map(ev => [ev.plantedSeq,ev.clueText || ev.title])]
+    const history = profiles.map(p => [p.uptoSeq,p.summary])
       .filter(([,text]) => text && text !== e.currentSummary).sort((a,b) => b[0]-a[0])
       .map(([seq,text]) => `<p>${cite(seq,chapter(seq))}<br>${escape(text)}</p>`).join("");
     card.innerHTML = `
@@ -243,14 +242,27 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     $("at-dismiss").onclick = () => pick(null);
     if ($("at-edit")) $("at-edit").onclick = () => { if (wide()) expand(false); window.BBManager.correct(e); };
   }
-  function renderEvents(data) {
+  let eventOwner;
+  function renderEvents(data, person) {
+    const box = $("foreshadows");
+    box.hidden = !person;
+    if (eventOwner !== person?.id) {
+      eventOwner = person?.id;
+      box.classList.add("collapsed");
+      eventLimit = 30;
+      eventKind = "event";
+    }
+    if (!person) { $("fs-list").replaceChildren(); $("fs-count").textContent=""; return; }
+    const names = [person.name,...(person.aliases || [])].filter(Boolean);
     const grouped = {event:[],clue:[]};
     for (const ev of data.events || []) {
+      if (ev.participants?.length ? !ev.participants.includes(person.id) :
+          !names.some(name => [ev.title,ev.clueText,ev.resolved && ev.revealText].some(t => t && t.includes(name)))) continue;
       const key = ev.kind || (data.stats?.dynamic ? "event" : "clue");
       grouped[key === "event" ? "event" : "clue"].push(ev);
     }
     if (!grouped[eventKind].length) eventKind = grouped.event.length ? "event" : "clue";
-    $("fs-head").querySelector("b").textContent = "情节与伏笔";
+    $("fs-head").querySelector("b").textContent = person.name + " · 情节与伏笔";
     $("fs-count").textContent = grouped.event.length + " 件事 · " + grouped.clue.length + " 条线索";
     $("fs-toggle").textContent = $("foreshadows").classList.contains("collapsed") ? "展开 ▾" : "收起 ▴";
     const rows = grouped[eventKind].reverse();
@@ -267,14 +279,41 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
         </div>`).join("") || '<div class="empty-tip">继续阅读以发现情节与伏笔</div>'}
       ${rows.length > eventLimit ? '<button id="at-more">查看更多</button>' : ""}`;
   }
+  const clues = $("pane-clues");
+  let clueLimit = 30, clueBook;
+  function renderClues(data) {
+    if (!clues) return;
+    if (!R.book || data.cursorSeq > R.cursorSeq) { clues.replaceChildren(); return; }
+    if (clueBook !== R.book.bookId) {
+      clueBook = R.book.bookId;
+      clueLimit = 30;
+      clues.scrollTop = 0;
+    }
+    const rows = (data.events || []).filter(e => e.kind === "clue" || (!e.kind && !data.stats?.dynamic)).reverse();
+    const open = rows.filter(e => !e.resolved).length;
+    clues.innerHTML = `<div class="at-bar"><b>伏笔</b><span>未揭晓 ${open} · 已回收 ${rows.length-open}</span></div>
+      <div class="fs-list">${rows.slice(0,clueLimit).map(ev => `
+        <article class="fs-item ${ev.resolved ? "resolved" : ""}">
+          <div class="fs-title">${escape(ev.title)} <span class="fs-status">${ev.resolved ? "已回收" : "未揭晓"}</span></div>
+          <div class="fs-clue">${escape(ev.clueText)}</div>
+          ${cite(ev.plantedSeq,chapter(ev.plantedSeq))}
+          ${ev.resolved ? '<div class="fs-reveal">' + escape(ev.revealText) + " " + cite(ev.resolvedSeq,"回收") + "</div>" : ""}
+        </article>`).join("") || '<div class="empty-tip">已读内容里还没有发现伏笔</div>'}
+      ${rows.length > clueLimit ? '<button id="at-next-clues">查看更早的伏笔</button>' : ""}</div>`;
+  }
+  clues?.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (btn?.id === "at-next-clues") { clueLimit += 30; renderClues(R.knowledge); }
+    if (btn?.dataset.seq != null && +btn.dataset.seq <= R.cursorSeq) jumpToSeq(+btn.dataset.seq).catch(e => toast(e.message));
+  });
   wrap.addEventListener("click", e => {
     const button = e.target.closest("button");
     if (!button) return;
     const d = button.dataset;
     if (d.person) pick(d.person);
     if (d.depth != null) { depth = +d.depth; redraw(); }
-    if (d.kind) { eventKind = d.kind; eventLimit = 30; renderEvents(activeData); }
-    if (button.id === "at-more") { eventLimit += 30; renderEvents(activeData); }
+    if (d.kind) { eventKind = d.kind; eventLimit = 30; renderEvents(activeData,activeData.entities.find(n => n.id===eventOwner)); }
+    if (button.id === "at-more") { eventLimit += 30; renderEvents(activeData,activeData.entities.find(n => n.id===eventOwner)); }
     if (d.seq != null && +d.seq <= R.cursorSeq) {
       stop();
       if (wide()) expand(false);

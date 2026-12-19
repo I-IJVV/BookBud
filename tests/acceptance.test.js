@@ -177,7 +177,8 @@ async function main() {
     const { resolveConfig, chatCompletion } = llm;
     let calls = 0;
     try {
-      llm.resolveConfig = () => ({ mode: "live" });
+      llm.resolveConfig = () => ({ mode: "live", apiKey:"fixture", baseUrl:"https://test.invalid" });
+      await post("/api/consent",{accepted:true,baseUrl:"https://test.invalid"});
       llm.chatCompletion = async () => ({ content: ++calls === 1 ? "顾粲会来。" : "故事刚开始。" });
       const result = await post("/api/chat", { bookId, message: "接下来呢？", cursorSeq: 0, persist: false });
       assert.strictEqual(result.status, 200, result.text);
@@ -744,6 +745,9 @@ async function main() {
     // 指向不可达本地端口，模拟 live 模式请求失败
     await post("/api/llm-config", { apiKey: "sk-local-test", baseUrl: "http://127.0.0.1:1/v1", model: "x" });
     process.env.BOOKBUD_FORCE_MOCK = "0";
+    const blocked = await post("/api/chat",{bookId:"tide",message:"test"});
+    assert.equal(blocked.status,403);
+    assert.equal((await post("/api/consent",{baseUrl:"http://127.0.0.1:1/v1",accepted:true})).status,200);
     const r = await post("/api/chat", { bookId: "tide", message: "温是谁？", cursorSeq: 6, persist: false });
     assert.strictEqual(r.status, 200);
     assert.ok(r.json.reply && r.json.reply.length > 0, "降级后仍应有答复");
@@ -1328,6 +1332,7 @@ async function main() {
   await test("Live 失败降级 Mock 时 chat / ai-reply 响应均带 llmError + fallbackFromLive:true", async () => {
     await post("/api/llm-config", { apiKey: "sk-local-fail", baseUrl: "http://127.0.0.1:1/v1", model: "bad-model" });
     process.env.BOOKBUD_FORCE_MOCK = "0";
+    await post("/api/consent",{baseUrl:"http://127.0.0.1:1/v1",accepted:true});
     try {
       const chat = await post("/api/chat", { bookId: "tide", message: "温是谁？", cursorSeq: 6, currentSeq: 6, persist: false });
       assert.strictEqual(chat.status, 200);

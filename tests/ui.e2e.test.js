@@ -132,10 +132,10 @@ async function main() {
     assert.ok(card.textContent.includes("潮汐图书馆"));
     assert.ok(card.textContent.includes("已配知识库"));
   });
-  await test("点击书籍 -> 书籍面板 -> 点击继续阅读进入阅读器，自动发起首章高能扫描", async () => {
+  await test("书架单击直接续读，自动发起首章高能扫描", async () => {
     document.querySelector('#shelf-grid .book-card[data-book-id="tide"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await waitFor(() => document.querySelector("#bk-title").textContent === "潮汐图书馆", 4000, "书籍面板打开");
-    document.querySelector("#bk-read-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    assert.ok(!document.querySelector("#overlay-book").classList.contains("open"));
     await waitFor(() => document.querySelector("#reader").classList.contains("open"), 4000, "阅读器打开");
     await waitFor(() => document.querySelectorAll("#r-flow p").length >= 4, 4000, "章节段落渲染");
     await waitFor(() => document.querySelector("#chat-status").textContent.includes("Mock"), 4000, "LLM 状态文案");
@@ -424,7 +424,7 @@ async function main() {
     // 通过点击图谱（ECharts 事件在真实浏览器触发），这里直接验证档案卡容器与跳转按钮在选中后出现：
     // 用等价方式：模拟节点数据里带有 entityId，并直接调用 graph 的 onSelect 回调（通过 graph 实例）
     // graph 实例保存在闭包，改为验证 DOM 文案与结构存在：
-    assert.ok(document.querySelector("#graph-hint").textContent.includes("点击人物节点"));
+    assert.ok(!document.querySelector("#graph-hint").textContent.includes("点击人物节点"));
     // 通过内部事件测试：从图谱节点名确认已解锁节点数量
     const names = window.__lastGraphOption.series[0].data.map((d) => d.name);
     assert.ok(names.includes("孩子"), "cursorSeq=26 时孩子应已解锁");
@@ -768,7 +768,7 @@ async function main() {
     await sleep(420);
     assert.ok(!readerEl.classList.contains("top-open"), "收起底栏后顶部栏应自动隐藏");
   });
-  await test("Esc 分层：有弹层时先关弹层，无弹层时关闭阅读器返回书籍面板", async () => {
+  await test("Esc 分层：有弹层时先关弹层，无弹层时关闭阅读器返回书架", async () => {
     const readerEl = document.querySelector("#reader");
     // 1) 打开「设置」弹窗 -> Esc 只关弹窗
     document.querySelector("#theme-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -816,23 +816,28 @@ async function main() {
     assert.ok(readerEl.classList.contains("open"), "仅退出输入焦点时不应立即退出阅读器");
     document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await sleep(120);
-    assert.ok(!readerEl.classList.contains("open"), "无弹层时按 Esc 应关闭阅读器返回书籍面板");
-    assert.ok(document.querySelector("#overlay-book").classList.contains("open"), "返回后应展示书籍面板");
+    assert.ok(!readerEl.classList.contains("open"), "无弹层时按 Esc 应关闭阅读器返回书架");
+    assert.ok(!document.querySelector("#overlay-book").classList.contains("open"), "返回后应展示书架");
+    document.querySelector("#shelf-grid .book-card[data-book-id=tide]").click();
     // 重新进入阅读器，验证顶部栏默认隐藏状态可恢复
-    document.querySelector("#bk-read-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    assert.ok(!document.querySelector("#overlay-book").classList.contains("open"));
     await waitFor(() => readerEl.classList.contains("open"), 4000, "重新进入阅读器");
     await waitFor(() => document.querySelectorAll("#r-flow p").length >= 1, 4000, "正文重新渲染");
     assert.ok(!readerEl.classList.contains("top-open"), "重新进入阅读器后顶部栏默认隐藏");
     await sleep(100);
   });
 
-  console.log("\n[UI-9] AI 书友人格：按钮 / 弹窗 / 预置老书虫 / 粘贴导入 / 一键切换 / Esc 关闭");
-  await test("右侧伴读面板顶部存在 🎭 人格按钮 #persona-btn，聊天栏底部显示当前人格名称", async () => {
+  console.log("\n[UI-9] AI 书友人格：主设置入口 / 弹窗 / 预置老书虫 / 粘贴导入 / 一键切换 / Esc 关闭");
+  await test("人格与模型设置入口位于主设置弹窗内，聊天栏底部显示当前人格名称", async () => {
     const btn = document.querySelector("#persona-btn");
     assert.ok(btn, "应存在 #persona-btn");
     assert.ok(btn.textContent.includes("人格"), "按钮文案应包含「人格」：" + btn.textContent);
-    // 与 ⚙ 设置并排位于 .side-head 内
-    assert.ok(btn.closest(".side-head"), "#persona-btn 应位于 .side-head");
+    // 人格与模型设置统一收进主设置弹窗，不再占用右侧伴读面板头部
+    assert.ok(btn.closest("#theme-dlg"), "#persona-btn 应位于主设置弹窗 #theme-dlg");
+    assert.strictEqual(btn.closest(".side-head"), null, "#persona-btn 不应再位于 .side-head");
+    const llmBtn = document.querySelector("#llm-config-btn");
+    assert.ok(llmBtn && llmBtn.closest("#theme-dlg"), "#llm-config-btn 应位于主设置弹窗 #theme-dlg");
+    assert.strictEqual(llmBtn.closest(".side-head"), null, "#llm-config-btn 不应再位于 .side-head");
     const status = document.querySelector("#chat-status");
     assert.ok(status && status.closest(".side-head") === null);
     // 启动后应已加载当前人格名并显示在聊天栏底部
@@ -939,7 +944,7 @@ async function main() {
     assert.ok(viewportPad && Number(viewportPad[1]) >= 56, ".reader-viewport 顶部留白应 >= 56px：" + (viewportPad && viewportPad[1]));
     const scrollPad = css.match(/\.reader\.mode-scroll\s+\.reader-viewport\s*\{[^}]*padding:\s*(\d+)px/);
     assert.ok(scrollPad && Number(scrollPad[1]) >= 56, "竖直模式顶部留白应 >= 56px：" + (scrollPad && scrollPad[1]));
-    // 右侧面板的「人物关系图谱」「🎭 人格」「⚙ 设置」按钮不再受顶栏几何遮挡（顶栏宽度仅左侧阅读区）
+    // 主设置入口与人格/模型按钮存在（按钮已统一收进主设置弹窗）
     assert.ok(document.querySelector('.side-tab[data-tab="graph"]'));
     assert.ok(document.querySelector("#persona-btn"));
     assert.ok(document.querySelector("#llm-config-btn"));
@@ -1440,7 +1445,7 @@ async function main() {
     document.querySelector("#r-back").click();
     await waitFor(() => !document.querySelector("#reader.open"), 3000);
     await sleep(300);
-    document.querySelector("#bk-read-btn").click();
+    document.querySelector("#shelf-grid .book-card[data-book-id=tide]").click();
     await waitFor(() => document.querySelector("#reader.open"), 3000);
     const slider = document.querySelector("#cursor-slider");
     slider.value = "26";
@@ -1513,7 +1518,7 @@ async function main() {
     }
     card.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await waitFor(() => document.querySelector("#bk-title").textContent === "无知识库测试书", 4000, "打开新书面板");
-    document.querySelector("#bk-read-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    assert.ok(!document.querySelector("#overlay-book").classList.contains("open"));
     await waitFor(() => document.querySelector("#reader").classList.contains("open"), 4000, "进入新书阅读器");
     await waitFor(() => document.querySelectorAll("#r-flow p").length >= 2, 4000, "新书章节渲染");
     await sleep(250);

@@ -1,4 +1,4 @@
-﻿// BookBud · 阅读进度和按书授权的后台解析
+﻿// BookBud · 阅读进度和统一授权的后台解析
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -29,23 +29,15 @@
   function remember(job) {
     const prev = jobs.get(job.bookId);
     jobs.set(job.bookId,job);
-    if (R.sessionOpen && job.bookId===idOf() && prev && prev.completed!==job.completed) ctx.loadKnowledge();
+    if (R.sessionOpen && job.bookId===idOf() && prev && (prev.completed!==job.completed || prev.throughSeq!==job.throughSeq)) ctx.loadKnowledge();
     if (active?.id===job.bookId) showProgress(job);
   }
-  async function poll(startup=false) {
+  async function poll() {
     clearTimeout(pollTimer);
     try {
       const result = await api(undefined,"jobs");
       const list = result.jobs || [];
       for (const job of list) remember(job);
-      if (startup) {
-        const paused = list.filter(j=>j.state==="paused");
-        if (paused.length && !active) {
-          const j=paused[0];
-          if (await ask("继续解析？","《"+(j.title || j.bookId)+"》已暂停。打开知识库检查模型、范围和费用后可以继续。","查看任务","暂不继续"))
-            await open({bookId:j.bookId,title:j.title||j.bookId});
-        }
-      }
     } catch(e) { if (active) error(e); }
     finally {
       clearTimeout(pollTimer);
@@ -83,11 +75,40 @@
     if (last && !same && elapsed>=minTime && elapsed<240 && last.chars>50 && seqStart>last.start) {
       write("bb5-pace",Math.round(.8*pace+.2*Math.max(180,Math.min(1800,last.chars*60/elapsed))));
     }
-    const job=jobs.get(bookId);
-    const target=Math.min(R.manifest.chapterCount,chapter+2);
-    if (!job?.follow || !["running","queued","done"].includes(job.state) || job.target>=target || job.target+1<target || busy || R.lockMode==="manual") return;
+    advance(bookId,seqEnd);
+  }
+  const cloudBook=id=>"bb5-cloud-"+id;
+  let consent={}, lastSubmitted=null;
+  const allowed=(id=idOf())=> !!(id && consent.accepted && consent.hasKey && consent.baseUrl && read(cloudBook(id))===consent.baseUrl);
+  async function syncConsent() {
+    consent={};
+    try { consent=await ctx.apiGet("/consent"); } catch {}
+    return consent;
+  }
+  async function authorize(id) {
+    await syncConsent();
+    if (!consent.hasKey) throw Error("请先在设置中配置模型密钥。");
+    if (!consent.accepted) {
+      if (!await ask("云端上传协议","使用 AI 时，BookBud 会向 "+consent.baseUrl+" 发送相关正文、对话、批注及知识库摘要。本书将在后台按已读进度解析并生成随评，预取最多 2,000 字，可能产生模型费用。此授权适用于后续主动使用 AI 的书，可在知识库设置中撤销。","同意并使用","暂不使用")) return false;
+      consent=await ctx.apiPost("/consent",{accepted:true,baseUrl:consent.baseUrl});
+    }
+    if (!consent.accepted) return false;
+    write(cloudBook(id),consent.baseUrl);
+    return true;
+  }
+  async function advance(id,cursorSeq) {
+    const job=jobs.get(id);
+    if (!allowed(id) || !job?.follow || !["running","queued","done"].includes(job.state) || busy || R.lockMode==="manual") return;
+    if(lastSubmitted?.id===id && lastSubmitted.cursorSeq>=cursorSeq)return;
+    if(cursorSeq>job.targetSeq+1) return;
     busy=true;
-    api(bookId,"auto",{target}).then(res=>{remember({...res,bookId});poll();}).catch(e=>ctx.toast(e.message)).finally(()=>{busy=false;});
+    try {
+      const res=await api(id,"auto",{cursorSeq});
+      remember(res);
+      lastSubmitted={id,cursorSeq};
+      if(["queued","running"].includes(res.state))poll();
+    } catch(e){ctx.toast(e.message);}
+    finally {busy=false;}
   }
   function dialog(html) {
     const box=document.createElement("dialog");
@@ -110,24 +131,29 @@
     });
   }
   const yuan=x=> Number.isFinite(Number(x)) ? "约 ¥"+Number(x).toFixed(4) : "未知";
-  const cloud=(s,target,follow)=>"将向 "+s.config.baseUrl+" 的 "+s.config.model+" 发送未解析正文（截至目录第 "+target+" 章）及最多八条未回收伏笔摘要。"+(follow?"之后随正常阅读持续发送，提前 1 章。":"")+"本次"+yuan(s.estimatedCost)+"，按每百万输入 2 元、输出 8 元估算，实际以服务商账单为准。";
   async function beforeAI() {
-    if (!gap || asking || !R.book || R.atlasPreview) return;
+    if (asking || !R.book) return false;
     asking=true;
+    const id=idOf();
     try {
-      const id=idOf(),target=R.ch+1,seq=ctx.currentParaRange()?.seqEnd;
-      const s=await api(id,"status",{target});
-      if (id!==idOf() || !Number.isInteger(seq)) return;
-      const build=s.follow && s.completed<target && s.config.hasKey;
-      if (await ask("确认已读进度？","当前为临时跳转。"+(build?cloud(s,target,false):"确认后将已读进度推进到当前页。")+"若保留原进度，伴读仍受原进度限制。",build?"确认并解析到这里":"标记已读","保留原进度")){
-        gap=false;accept(seq);resetClock();
-        if(build) {
-          if(["running","queued"].includes(s.state) && target>s.target) await api(id,"pause");
-          if(!["running","queued"].includes(s.state) || target>s.target) await api(id,"start",{target,follow:true,consent:true});
-          poll();
-        }
+      const seq=ctx.currentParaRange()?.seqEnd;
+      const cursorSeq=gap && !R.atlasPreview && Number.isInteger(seq)?seq:furthest(id);
+      const s=await api(id,"status",{follow:true,cursorSeq});
+      if (id!==idOf() || !await authorize(id) || id!==idOf()) return false;
+      const follow=s.state==="idle" || (s.follow && ["queued","running","done"].includes(s.state));
+      const jump=!R.atlasPreview && (gap || (s.follow && cursorSeq>s.targetSeq+1));
+      if (jump) {
+        const question=follow?"将从上次解析位置补齐到当前进度，并预取最多 2,000 字。预计"+yuan(s.estimatedCost)+"。":"确认后将已读进度推进到当前页。";
+        if (!await ask("确认已读进度？","当前为临时跳转。"+question+"保留原进度时，伴读只参考原先已读内容。",follow?"确认并解析到这里":"标记已读","保留原进度")) return true;
+        gap=false;accept(cursorSeq);resetClock();
       }
-    } catch(e) {ctx.toast(e.message);}
+      if(follow && (jump || s.state==="idle")) {
+        if(["running","queued"].includes(s.state))await api(id,"pause");
+        const started=await api(id,"start",{follow:true,cursorSeq,consent:true});
+        lastSubmitted={id,cursorSeq};remember(started);poll();
+      }
+      return true;
+    } catch(e) {ctx.toast(e.message);return false;}
     finally {asking=false;}
   }
   async function correct(ent) {
@@ -153,7 +179,7 @@
     if ($("bb-error")) $("bb-error").textContent=e.message;
     else ctx.toast(e.message);
   }
-  async function open(book,imported=false) {
+  async function open(book) {
     if(!book || active)return;
     const id=book.bookId;
     const box=dialog('<header><h2>知识库设置</h2><button aria-label="关闭">×</button></header><p>读取中…</p>');
@@ -162,15 +188,15 @@
     box.addEventListener("close",()=>{if(active?.box===box)active=null;});
     try {
       const {manifest}=await ctx.apiGet("/book/"+encodeURIComponent(id));
-      const total=manifest.chapterCount;
       const current=numberAt(furthest(id),manifest.chapters);
-      const followTarget=Math.min(current+1,total);
-      let s=await api(id,"status",{target:followTarget});
+      const request={follow:true,cursorSeq:furthest(id)};
+      await syncConsent();
+      let s=await api(id,"status",request);
       if(active?.box!==box)return;
       const cfg=s.config;
       const inBook=R.sessionOpen && id===idOf();
       box.innerHTML=`
-        <header><h2>${imported?"已导入 · 选择解析方式":"知识库设置"}</h2><button id="bb-close" aria-label="关闭">×</button></header>
+        <header><h2>知识库设置</h2><button id="bb-close" aria-label="关闭">×</button></header>
         <div class="bb-summary">
           <strong>${escape(manifest.title)}</strong>
           <span id="bb-status"></span>
@@ -181,28 +207,14 @@
           </div>
         </div>
         <section>
-          <h3>解析范围</h3>
-          <div class="bb-row">
-            <select id="bb-plan" aria-label="解析范围">
-              <option value="follow">随阅读进度 · 提前 1 章</option>
-              <option value="custom">指定截止章节</option>
-              <option value="all">全书</option>
-              <option value="local">仅本地识别</option>
-            </select>
-            <input id="bb-target" type="number" min="1" max="${total}" value="${Math.min(total,45)}" aria-label="截止章节" hidden>
-          </div>
+          <h3>随阅读进度解析 · 提前最多 2,000 字</h3>
           <p id="bb-estimate"></p>
-          <small>章节按目录顺序计数，包含卷首。顺读时按翻页间隔和字数估计速度，快速跳转暂停自动解析。</small>
+          <small>预取保留完整段落，翻页间隔和字数用于估计阅读速度。快速跳转时暂停自动解析。</small>
         </section>
         <details id="bb-model-details">
-          <summary>解析模型 · ${escape(cfg.model||"未配置")}</summary>
-          <label><input id="bb-independent" type="checkbox" ${cfg.separate?"checked":""}> 单独设置解析模型</label>
-          <div id="bb-endpoint" ${cfg.separate?"":"hidden"}>
-            <label>服务地址<input id="bb-base" type="url" value="${escape(cfg.baseUrl)}"></label>
-            <label>模型<input id="bb-model" value="${escape(cfg.model)}"></label>
-            <label>API Key<input id="bb-key" type="password" autocomplete="off" placeholder="${cfg.hasKey && cfg.separate?"留空沿用原密钥":"请输入密钥"}"></label>
-          </div>
-          <div class="bb-row"><button id="bb-config">保存解析模型</button><button id="bb-llm">伴读模型设置</button></div>
+          <summary>模型与授权 · ${escape(cfg.model||"未配置")}</summary>
+          <p>聊天、批注和知识库共用模型设置。费用为估算值，实际以服务商账单为准。</p>
+          <div class="bb-row"><button id="bb-llm">模型设置</button><button id="bb-revoke" ${consent.accepted?"":"hidden"}>撤销云端授权</button></div>
         </details>
         <details>
           <summary>阅读进度与防剧透</summary>
@@ -217,7 +229,7 @@
           <pre id="bb-logs"></pre>
         </details>
         <p id="bb-error" role="alert"></p>
-        <footer><button id="bb-later">${imported?"暂不解析":"关闭"}</button><button class="primary" id="bb-start">开始解析</button></footer>
+        <footer><button id="bb-later">关闭</button><button class="primary" id="bb-start">开始解析</button></footer>
       `;
       $("bb-mode").value=mode();
       $("bb-mode").onchange=async e=>{
@@ -229,29 +241,20 @@
         const seq=ctx.currentParaRange()?.seqEnd;
         if(Number.isInteger(seq)) {gap=false;accept(seq,true);box.close();ctx.toast("已更新阅读进度");}
       };
-      $("bb-independent").onchange=e=>{$("bb-endpoint").hidden=!e.target.checked;};
       $("bb-llm").onclick=()=>{box.close();ctx.openLlmDlg();};
-      $("bb-close").onclick=$("bb-later").onclick=()=>box.close();
-      const plan=$("bb-plan"), count=$("bb-target");
-      const target=()=>plan.value==="follow"?followTarget:plan.value==="custom"?Number(count.value):total;
-      if(!imported && !s.follow && s.target) { plan.value="custom"; count.value=s.target; }
-      let token=0;
-      async function estimate(refresh=true) {
-        const v=++token;
-        count.hidden=plan.value!=="custom";
-        $("bb-start").textContent=plan.value==="local"?"设为本地识别":"开始解析";
-        if(plan.value==="local") { $("bb-estimate").textContent="保留已解析数据，停止新增云端解析。";return; }
-        if(!count.hidden && !count.checkValidity()){ $("bb-estimate").textContent="请输入 1～"+total+" 的整数。";return; }
+      $("bb-revoke").onclick=async()=>{
         try {
-          const result=refresh?await api(id,"status",{target:target()}):s;
-          if(v!==token || active?.box!==box)return;
-          s=result;showProgress(s);
-          $("bb-estimate").textContent="截至第 "+target()+" 章 · 预计新增 "+((s.estimatedInput||0)+(s.estimatedOutput||0)).toLocaleString()+" tokens · "+yuan(s.estimatedCost)+(s.config.hasKey?"":" · 尚未配置密钥");
-        } catch(e) {error(e);}
+          consent=await ctx.apiPost("/consent",{accepted:false,baseUrl:consent.baseUrl});
+          box.close();ctx.toast("已撤销云端授权");
+        } catch(e){error(e);}
+      };
+      $("bb-close").onclick=$("bb-later").onclick=()=>box.close();
+      function estimate() {
+        showProgress(s);
+        $("bb-estimate").textContent="预计新增 "+((s.estimatedInput||0)+(s.estimatedOutput||0)).toLocaleString()+" tokens · "+yuan(s.estimatedCost)+(s.config.hasKey?"":" · 尚未配置密钥");
+        $("bb-start").hidden=s.follow && ["running","queued","done","paused"].includes(s.state) && allowed(id);
       }
-      plan.onchange=()=>estimate();
-      count.onchange=()=>estimate();
-      showProgress(s);estimate(true);
+      estimate();
       async function run(action,data={}) {
         if(active?.working)return;
         active.working=true;
@@ -265,29 +268,29 @@
             return;
           }
           if(action==="import" && inBook)ctx.loadKnowledge();
+          if(action==="cancel")write(cloudBook(id),"");
+          lastSubmitted=null;
+          remember(result);
           if(active?.box===box)box.close();
-          ctx.toast(({config:"解析模型已保存",import:"知识库已导入",pause:"任务已暂停",cancel:"已停止云端解析"})[action] || "已提交后台任务");
+          ctx.toast(({import:"知识库已导入",pause:"任务已暂停",cancel:"已停止云端解析"})[action] || "已提交后台任务");
           poll();
-          if(action==="config")setTimeout(()=>open(book,imported),100);
+
         } catch(e) {error(e);}
         finally {if(active?.box===box)active.working=false;}
       }
-      $("bb-config").onclick=()=>run("config",{config:{separate:$("bb-independent").checked,baseUrl:$("bb-base").value.trim(),model:$("bb-model").value.trim(),apiKey:$("bb-key").value.trim()}});
-      async function authorize(resume) {
-        if(!resume && plan.value==="local") { if(s.follow || ["running","paused","queued"].includes(s.state)) return run("cancel");box.close();return; }
-        if(!resume && !count.hidden && !count.reportValidity())return;
+      async function start(resume) {
         try {
-          const end=resume?s.target:target(),follow=resume?s.follow:plan.value==="follow";
-          const info=await api(id,"status",{target:end});
-          if(!info.config.hasKey){$("bb-model-details").open=true;throw new Error("请先配置并保存模型密钥，或选择仅本地识别。");}
-          if(await ask("允许云端解析？",cloud(info,end,follow),"同意并开始"))await run(resume?"resume":"start",{consent:true,target:end,follow});
+          $("bb-error").textContent="";
+          if (!s.config.hasKey) $("bb-model-details").open=true;
+          if (!await authorize(id)) return;
+          await run(resume?"resume":"start",{...request,consent:true});
         } catch(e) {error(e);}
       }
-      $("bb-start").onclick=()=>authorize(false);
+      $("bb-start").onclick=()=>start(false);
       $("bb-pause").onclick=()=>run("pause");
       $("bb-cancel").onclick=()=>run("cancel");
-      $("bb-resume").onclick=()=>authorize(true);
-      $("bb-refresh").onclick=()=>estimate();
+      $("bb-resume").onclick=()=>start(true);
+      $("bb-refresh").onclick=async()=>{try{s=await api(id,"status",request);estimate();}catch(e){error(e);}};
       $("bb-export").onclick=()=>run("export");
       $("bb-import").onclick=()=>$("bb-file").click();
       $("bb-file").onchange=async e=>{
@@ -303,18 +306,12 @@
 
   function init(options) {
     ctx=options;R=ctx.R;
-    for(const host of ["llm-dlg","theme-dlg"]) {
-      const btn=document.createElement("button");
-      btn.className="bb-entry";btn.textContent="知识库与防剧透设置  ›";
-      btn.onclick=()=>{$(host).classList.remove("open");open(R.book);};
-      $(host).querySelector(".dlg-btns").before(btn);
-    }
     const button=document.createElement("button");
-    button.className="bb-entry";button.textContent="知识库设置";
-    button.onclick=()=>open(R.book);
-    $("bk-read-btn").before(button);
+    button.className="bb-entry";button.textContent="知识库";
+    button.onclick=()=>{$("theme-dlg").classList.remove("open");open(R.book);};
+    (document.querySelector("#theme-dlg .ai-settings")||document.querySelector("#theme-dlg .dlg-btns")).append(button);
     document.addEventListener("visibilitychange",resetClock);
-    poll(true);
+    syncConsent();poll();
   }
-  window.BBManager={init,mode,beat,blocked,furthest,beforeAI,correct,imported:book=>open(book,true)};
+  window.BBManager={init,mode,beat,blocked,furthest,beforeAI,correct,allowed,syncConsent};
 })();
