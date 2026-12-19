@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BookBud · 纸感伴读</title>
 <link rel="stylesheet" href="/web/reader.css">
+<link rel="stylesheet" href="/web/manager.css">
+<link rel="stylesheet" href="/web/atlas.css">
 </head>
 <body>
 
@@ -210,12 +212,12 @@
 <div class="dlg-mask" id="llm-dlg">
   <div class="dlg">
     <div class="dlg-title">AI 书友 · 大模型设置 <span class="x" id="llm-close">✕</span></div>
-    <div class="dlg-status mock" id="llm-status">当前模式：Mock 演示模式</div>
+    <div class="dlg-status mock" id="llm-status">本地阅读</div>
     <div class="dlg-field"><label>Base URL（OpenAI 兼容端点，如 https://api.deepseek.com/v1）</label><input id="llm-base" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off"></div>
     <div class="dlg-field"><label>API Key（仅保存在本机 data/config.json）</label><input id="llm-key" type="password" placeholder="留空则沿用 .env / 现有配置" autocomplete="off"></div>
     <div class="dlg-field"><label for="llm-model">Model</label>
       <div class="model-row">
-        <input id="llm-model" type="text" placeholder="deepseek-chat" autocomplete="off">
+        <input id="llm-model" type="text" placeholder="deepseek-flash" autocomplete="off">
         <button type="button" id="llm-fetch-models">获取可用模型</button>
       </div>
       <select id="llm-picker" hidden aria-label="可用模型"></select>
@@ -224,7 +226,7 @@
       <button type="button" id="llm-test">测试连接</button>
       <span class="dlg-test-result" id="llm-test-result"></span>
     </div>
-    <div class="dlg-tip">未配置 Key 时自动使用内置 Mock 演示模式（基于已读正文与知识库生成带引用的答复），断网也能完整演示。UI 配置优先于 .env。</div>
+    <div class="dlg-tip">无需密钥即可阅读和查看本地图谱。配置模型后，伴读和随评会把相关正文发送至所选服务。</div>
     <div class="dlg-btns">
       <button id="llm-clear">清空本地配置</button>
       <button id="llm-cancel">取消</button>
@@ -287,6 +289,8 @@
 
 <link rel="prefetch" href="/vendor/echarts.min.js" as="script">
 <script src="/web/graph.js"></script>
+<script src="/web/manager.js"></script>
+<script src="/web/atlas.js"></script>
 <script src="/web/reader.js"></script>
 </body>
 </html>

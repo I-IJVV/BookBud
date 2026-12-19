@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>潮汐图书馆 · BookBud 设计预览</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f6f3e9;--ink:#282f2b;--muted:#77796b;--green:#23685d;--rule:#87816a42;--tag:#c9dfce; margin:0;background:var(--bg);color:var(--ink);font:14px system-ui}
+body.dark{--bg:#172320;--ink:#ddd8c6;--muted:#99aaa1;--green:#80bcae;--tag:#385348}
+header,footer,nav{display:flex;align-items:center;gap:18px}
+header,footer{padding:18px 5%;border-bottom:1px solid var(--rule)}
+b{font: bold 24px Georgia;color:var(--green)} small,nav,footer{color:var(--muted);letter-spacing:1px}
+button{font:inherit;background:none;border:0;color:inherit;cursor:pointer;padding:8px 10px;border-radius:8px}
+button:hover,.active{color:var(--green);background:var(--tag)}
+header span,footer span{margin-right:auto}
+main{display:grid;grid-template-columns:168px minmax(380px,720px) 225px;gap:5%;width:90%;max-width:1400px;margin:7vh auto;justify-content:center;min-height:65vh}
+nav{flex-direction:column;align-items:stretch;gap:6px}
+nav button{text-align:left;line-height:1.9}nav small,aside small{display:block;margin-bottom:22px}
+article{font:var(--size,21px)/2.15 SimSun,serif;letter-spacing:.045em}
+h1{font:500 1.9em SimSun,serif;letter-spacing:.12em;margin:12px 0 40px}p{text-indent:2em;margin:.65em 0}
+aside{border-left:1px solid var(--rule);padding-left:24px;line-height:2}aside strong{font:22px SimSun,serif}
+#hero{position:relative;color:var(--green);font:italic 20px Georgia;margin-bottom:16px}svg{width:42%;position:absolute;bottom:0;right:0}
+mark{background:linear-gradient(transparent 59%,var(--tag) 59%);color:inherit;cursor:pointer}
+footer{border-top:1px solid var(--rule);border-bottom:none}progress{width:100%;height:4px;accent-color:var(--green)}
+@media(max-width:960px){main{grid-template-columns:1fr}nav{flex-direction:row;overflow:auto;white-space:nowrap}aside{border:0;padding:0}nav small,header small{display:none}article{font-size:18px}header,footer{gap:5px}}
+</style>
+<header><b>BookBud</b><span>潮汐图书馆</span><small>阅读器设计预览</small><button onclick="size(1)">A＋</button><button onclick="size(-1)">A−</button><button onclick="document.body.classList.toggle('dark')">明暗</button></header>
+<main><nav id="toc"><small>卷内目录</small></nav><article><div id="hero"><span id="num"></span><svg viewBox="0 0 250 64" fill="none" stroke="currentColor"><circle cx="189" cy="25" r="18" fill="#db9159" stroke="none"/><path d="M1 48q26-6 47 0t47 0 47 0 47 0 60 0M36 54q24-4 48 0t48 0 48 0 58 0M68 60h143M114 46l3-20h7l3 20m-12-20h11v-7h-11zM112 19l8-8 9 8zM120 11V5M9 30l10-3 5 3 8-6 9 1"/></svg></div><h1 id="title"></h1><div id="content"></div></article>
+<aside><small>页边札记</small><strong id="who">温</strong><div id="note"></div><br><small>选取正文，可在这里摘录。</small><progress id="bar" max="5"></progress><div id="caption"></div></aside></main>
+<footer><span>BookBud　/　自制样书</span><button onclick="show(n-1)">← 上一章</button><button onclick="show(n+1)">下一章 →</button></footer>
+<script>
+const book=[["第一章 潮汐图书馆", "海边的小镇上有一座只在退潮时才出现的图书馆。涨潮时它整个沉在水下，只露出屋顶那盏不灭的绿灯。", "管理员姓温，是个不太爱说话的年轻人。他每天的工作是趁退潮的两个小时，把被海水泡皱的书页一页页摊开、压平、晾干。", "镇上的人说，那些书里记着每一个曾经路过这片海的人丢下的念头。"], ["第二章 第一位读者", "这天退潮后，来了一个背着画板的女孩。她在书架之间走了很久，最后停在最里面那一排。", "\"这些书……为什么都没有作者？\"", "\"因为它们不是被写出来的，\"温说，\"是被留下来的。\"", "女孩翻开其中一本，纸页上只有一句话：有人在等一艘不会来的船。"], ["第三章 划线", "女孩从口袋里掏出一支铅笔，在那句话下面划了一道线，又在旁边写了两个字。", "温没有阻止。这里允许批注，甚至鼓励——每一页的页边本来就是留给下一个人的。", "\"你是第一个在今天划线的人，\"他说，\"所以你会收到回音。\"", "女孩笑了：\"回音？\"", "\"嗯。等你读到最后一页的时候。\""], ["第四章 涨潮", "水开始漫上来的时候，女孩已经读完了大半本。", "她把画板留在了阅览室，画的正是那盏绿灯。", "温把画板挂在了最高的架子上，那里潮水够不着。然后他合上所有的书，关掉大部分的灯，只留那一盏。", "明天退潮时，也许会有人读到女孩划下的那道线。"], ["第五章 回音", "很多年以后，一个孩子在水退去的沙滩上跑进了这座图书馆。", "他翻到一本没有作者的书，看见一行铅笔字，纸页已经泛黄。", "有人在等一艘不会来的船。", "下面有一道歪歪扭扭的线，旁边写着两个字：别等了。", "孩子想了想，从书包里掏出一支铅笔，在后面又添了三个字。", "——他来了。"]],$=id=>document.getElementById(id);let n=0,s=21;
+function size(i){s=Math.max(16,Math.min(30,s+i));document.body.style.setProperty('--size',s+'px')}
+book.forEach(([title],i)=>{let b=document.createElement('button');b.textContent='0'+(i+1)+'　'+title.split(' ').slice(1).join(' ');b.onclick=()=>show(i);$('toc').append(b)})
+function show(i){if(!book[i])return;n=i;let [t,...lines]=book[i];$('title').textContent=t.split(' ').slice(1).join(' ');$('num').textContent='No. 0'+(i+1);$('content').innerHTML=lines.map(x=>'<p>'+x.replace('管理员姓温','<mark>管理员姓温</mark>')+'</p>').join('');document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('active',j===i));$('bar').value=i+1;$('caption').textContent='第 '+(i+1)+' 章 / 共 5 章';$('who').textContent=i?'本章摘录':'温';$('note').textContent=i?lines[0]:'图书馆的管理员。趁着退潮，他把书页一页页摊开、压平、晾干。'}
+$('content').onmouseup=()=>{let v=getSelection().toString().trim();if(v){$('who').textContent='我的摘录';$('note').textContent=v}};show(0)
+</script></html>

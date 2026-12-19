@@ -19,7 +19,7 @@ const { TOKEN_LIMIT } = require("./lib/harness");
 const ROOT_DIR = __dirname;
 const WEB_DIR = path.join(ROOT_DIR, "web");
 const VENDOR_DIR = path.join(ROOT_DIR, "vendor");
-const DEFAULT_PORT = 18004;
+const DEFAULT_PORT = 18005;
 const IMPORT_MAX_BYTES = 50 * 1024 * 1024;
 const JSON_BODY_LIMIT = 1024 * 1024;
 
@@ -105,6 +105,7 @@ function handleBeat(body) {
       if (clamped > bs.furthestSeq) bs.furthestSeq = clamped;
       bs.pushedRanges = store.mergeRange(bs.pushedRanges, clamped, clamped);
     }
+    if (Number.isInteger(body.confirmedSeq)) bs.furthestSeq=clampCursorSafe(body.confirmedSeq,manifest);
   } else if (event === "close") {
     if (bs.session) {
       const sessionMs = Math.max(0, now - bs.session.openedAt);
@@ -269,7 +270,7 @@ function readBody(req) {
     req.on("data", (chunk) => {
       if (aborted) return;
       size += chunk.length;
-      if (size > JSON_BODY_LIMIT) {
+      if (size > (req.url === "/api/builder" ? 64 * JSON_BODY_LIMIT : JSON_BODY_LIMIT)) {
         aborted = true;
         reject(Object.assign(new Error("request body too large"), { status: 413 }));
         req.resume();
@@ -318,11 +319,21 @@ async function handleApi(req, res, url, p) {
     return send(res, 200, {
       ok: true,
       service: "bookbud",
-      version: "1.0.0",
+      version: require("./package.json").version,
       time: new Date().toISOString(),
-      mode: llm.resolveConfig().mode,
+      mode: llm.publicConfig().mode,
       pushEnabled: false,
     });
+  }
+
+  if (req.method === "POST" && p === "/api/builder") {
+    if (req.headers.origin && req.headers.origin !== "http://" + req.headers.host)
+      return send(res, 403, { error: "仅限本机阅读器" });
+    try {
+      const body = await readBody(req);
+      if (body.bookId && !/^[\w-]+$/.test(body.bookId)) throw Error("无效书籍");
+      return send(res, 200, await require("./lib/builder").handle(body));
+    } catch (err) { return send(res, err.status || 400, {error:err.message}); }
   }
 
   // ── 书库 ──
@@ -348,7 +359,7 @@ async function handleApi(req, res, url, p) {
         totalReadMs: bs.totalReadMs || 0,
         hasCover: Boolean(manifest.coverExt),
         annotationCount: store.readAnnotations(bookId).length,
-        knowledge: store.readKnowledgeRaw(bookId).exists,
+        knowledge: store.readKnowledgeRaw(bookId).exists || require("./lib/builder").available(bookId),
         currentSeq: view ? view.getPara(Math.max(0, Math.min(manifest.paraCount - 1, Math.max(0, bs.furthestSeq)))) : null,
       };
     }).filter(Boolean);
@@ -367,7 +378,7 @@ async function handleApi(req, res, url, p) {
       lastPos: bs.lastPos,
       lastOpenedAt: bs.lastOpenedAt,
       totalReadMs: bs.totalReadMs || 0,
-      hasKnowledge: store.readKnowledgeRaw(m[1]).exists,
+      hasKnowledge: store.readKnowledgeRaw(m[1]).exists || require("./lib/builder").available(m[1]),
     });
   }
 
@@ -419,9 +430,9 @@ async function handleApi(req, res, url, p) {
     return send(res, 200, {
       ok: true,
       service: "bookbud",
-      version: "1.0.0",
+      version: require("./package.json").version,
       time: new Date().toISOString(),
-      mode: llm.resolveConfig().mode,
+      mode: llm.publicConfig().mode,
       pushEnabled: false,
     });
   }
@@ -736,6 +747,9 @@ function createServer() {
     } catch {
       return send(res, 400, { error: "bad url" });
     }
+    if (process.env.BOOKBUD_RELEASE && (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host||"") ||
+        (req.headers.origin && req.headers.origin!=="http://"+req.headers.host)))
+      return send(res,403,{error:"仅限本机阅读器"});
     const p = url.pathname;
 
     try {

@@ -1,6 +1,6 @@
 {
-  "name": "bookbud",
-  "version": "1.0.0",
+  "name": "bookbud-v5",
+  "version": "5.0.0",
   "author": "BookBud Team",
   "description": "BookBud 纸感伴读：防剧透伴读 Agent + 动态人物关系图谱 + Electron 桌面壳（基于 read-along 二次开发）",
   "main": "electron/main.js",
@@ -10,7 +10,8 @@
     "import": "node import-book.js",
     "dist:win": "electron-builder --win portable",
     "dist:win:zip": "electron-builder --win zip",
-    "test": "node tests/acceptance.test.js && node tests/ui.e2e.test.js && node tests/electron.smoke.test.js"
+    "test": "node tests/acceptance.test.js && node tests/ui.e2e.test.js && node tests/electron.smoke.test.js",
+    "postinstall": "node electron/vendor.js"
   },
   "engines": {
     "node": ">=18"
@@ -18,18 +19,18 @@
   "license": "MIT",
   "dependencies": {
     "adm-zip": "^0.5.18",
-    "echarts": "^5.5.1",
     "fast-xml-parser": "^5.9.3",
     "html-to-text": "^10.0.0"
   },
   "devDependencies": {
     "electron": "^31.7.7",
     "electron-builder": "^24.13.3",
-    "jsdom": "^25.0.1"
+    "jsdom": "^25.0.1",
+    "echarts": "^5.5.1"
   },
   "build": {
-    "appId": "com.bookbud.reader",
-    "productName": "BookBud",
+    "appId": "com.bookbud.reader.v5",
+    "productName": "BookBud V5",
     "directories": {
       "output": "dist"
     },
@@ -47,16 +48,25 @@
       "!tests/**/*",
       "!data/metrics/**/*",
       "!data/chat/**/*",
-      "!data/highlights/**/*"
+      "!data/highlights/**/*",
+      "!node_modules/echarts/**/*",
+      "!node_modules/zrender/**/*",
+      "THIRD_PARTY_LICENSES/**/*"
     ],
     "extraResources": [
       {
         "from": "data/books",
-        "to": "data/books"
+        "to": "data/books",
+        "filter": [
+          "tide/**/*"
+        ]
       },
       {
         "from": "data/knowledge",
-        "to": "data/knowledge"
+        "to": "data/knowledge",
+        "filter": [
+          "tide/**/*"
+        ]
       },
       {
         "from": "data/memory",
@@ -77,6 +87,11 @@
     },
     "portable": {
       "artifactName": "BookBud-${version}-portable.exe"
-    }
+    },
+    "compression": "normal",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ]
   }
 }

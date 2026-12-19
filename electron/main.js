@@ -2,13 +2,14 @@
 // 立即展示纸感窗口，关闭/退出时干净关闭本地服务；明确以普通用户权限（asInvoker）运行。
 const { app, BrowserWindow, shell } = require("electron");
 const path = require("path");
+if (app.isPackaged) process.env.BOOKBUD_RELEASE = "1";
 const http = require("http");
 const fs = require("fs");
 const os = require("os");
 const { spawn } = require("child_process");
 const { prepareDataDir } = require("./prepare-data");
 
-const DEFAULT_PORT = Number(process.env.READING_PORT || 18004);
+const DEFAULT_PORT = Number(process.env.READING_PORT || 18005);
 const HOST = "127.0.0.1";
 
 let mainWindow = null;
@@ -36,7 +37,7 @@ function configureDataDir() {
   const seedsDir = path.join(process.resourcesPath, "data");
   const candidates = [];
   try { candidates.push(path.join(app.getPath("userData"), "data")); } catch { /* ignore */ }
-  candidates.push(path.join(os.tmpdir(), "BookBud-data"));
+  candidates.push(path.join(os.tmpdir(), "BookBud-v5-data"));
   for (const targetDir of candidates) {
     try {
       const out = prepareDataDir(seedsDir, targetDir);

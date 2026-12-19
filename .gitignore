@@ -18,3 +18,7 @@ data/**/*.tmp-*
 data/books/*
 !data/books/tide/
 vendor/
+data/extraction/
+private/
+
+release/

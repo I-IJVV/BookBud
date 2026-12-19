@@ -1,0 +1,36 @@
+﻿.bb-manager {
+  margin:auto; width:min(480px,94vw); max-height:90vh; overflow:auto;
+  color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:18px;
+  padding:24px; font:14px/1.65 var(--font-sans); box-shadow:0 24px 72px var(--shadow-deep);
+  scrollbar-width:thin; scrollbar-color:var(--border) transparent;
+}
+.bb-manager::backdrop {background:var(--mask)}
+.bb-manager h2 {font:700 21px/1.5 var(--font-serif)}
+.bb-manager h3 {font-size:14px;margin:0 0 9px}
+.bb-manager header,.bb-manager footer,.bb-manager .bb-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bb-manager header {justify-content:space-between}
+.bb-manager footer {justify-content:flex-end;margin-top:18px}
+.bb-manager button,.bb-entry,.bb-manager input,.bb-manager select {padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);font:13px var(--font-sans)}
+.bb-manager input,.bb-manager select {width:100%;background:var(--panel);user-select:text}
+.bb-manager .bb-row select {flex:1}
+.bb-manager input[type=number] {width:90px}
+.bb-manager input[type=checkbox] {width:auto;vertical-align:middle;accent-color:var(--accent)}
+.bb-manager button.primary {background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.bb-manager button:hover,.bb-entry:hover {border-color:var(--accent)}
+.bb-manager header button {background:none;border:none;color:var(--muted);font-size:20px;padding:0 6px}
+.bb-manager p {margin:10px 0;color:var(--text-soft);overflow-wrap:anywhere}
+.bb-manager small {font-size:12px;color:var(--quote)}
+.bb-manager label {display:block;margin:10px 0}
+.bb-manager .bb-summary {display:grid;gap:6px;padding:16px;border-radius:12px;background:var(--panel);margin:16px 0}
+.bb-summary strong {font:700 18px/1.4 var(--font-serif);overflow-wrap:anywhere}
+.bb-summary progress {width:100%;height:10px;accent-color:var(--accent)}
+.bb-summary span {color:var(--accent)}
+.bb-manager details {border-bottom:1px solid var(--border-soft);padding:12px 0}
+.bb-manager section {padding:4px 0 16px;border-bottom:1px solid var(--border-soft)}
+.bb-manager summary {cursor:pointer;color:var(--text-soft);overflow-wrap:anywhere}
+.bb-manager details[open] summary {margin-bottom:10px;color:var(--accent)}
+.bb-manager pre {user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.8 var(--font-sans);max-height:140px;overflow:auto;margin-top:10px}
+#bb-error {color:var(--human-ring)}
+.dlg .bb-entry {display:block;width:100%;padding:10px 12px;background:var(--accent-soft);color:var(--accent);text-align:left;margin:0 0 14px}
+#theme-dlg .dlg {max-height:92vh;overflow:auto}
+.panel-btns button.bb-entry {white-space:nowrap}

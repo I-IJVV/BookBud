@@ -250,6 +250,7 @@
       if (!r.ok) throw new Error(json.error || r.status);
       toast("《" + json.book.title + "》导入好了，共" + json.book.chapterCount + "章");
       loadShelf();
+      window.BBManager?.imported(json.book);
     } catch (err) {
       toast("导入失败：" + err.message);
     }
@@ -466,17 +467,24 @@
     if (!R.manifest) return;
     var clamped = Math.max(0, Math.min(maxSeq(), Math.floor(Number(seq) || 0)));
     R.lockMode = "manual";
-    R.cursorSeq = clamped;
+    R.cursorSeq = window.BBManager && window.BBManager.mode()!=="off" ? Math.min(window.BBManager.furthest(),clamped) : clamped;
     updateCursorUi();
     refreshCursorDependents();
   }
 
   // 自动跟随：翻页时推进 furthestSeq 并同步 cursorSeq
+  function allowedProgress(seqEnd) {
+    const m=window.BBManager;
+    if (!m) return Math.max(0,R.furthestSeq);
+    if (m.mode()==="off") return maxSeq();
+    const cap=Math.min(maxSeq(),m.furthest());
+    return m.mode()==="furthest" ? cap : Math.min(cap,Math.max(0,seqEnd));
+  }
   function advanceCursorFromReading(seqEnd) {
     if (!R.manifest) return;
     if (seqEnd > R.furthestSeq) R.furthestSeq = seqEnd;
     if (R.lockMode === "auto") {
-      var target = Math.max(0, R.furthestSeq);
+      var target = allowedProgress(seqEnd);
       if (target !== R.cursorSeq) {
         R.cursorSeq = target;
         updateCursorUi();
@@ -489,7 +497,7 @@
 
   function resyncCursor() {
     R.lockMode = "auto";
-    R.cursorSeq = Math.max(0, R.furthestSeq);
+    R.cursorSeq = allowedProgress(R.chapters[R.ch] ? currentParaRange()?.seqEnd ?? 0 : 0);
     updateCursorUi();
     refreshCursorDependents();
     toast("已恢复自动跟随阅读进度");
@@ -730,7 +738,7 @@
     R.lockMode = "auto";
     if (Number.isInteger(seq) && seq > R.furthestSeq) R.furthestSeq = seq;
     if (Number.isInteger(R.book.furthestSeq) && R.book.furthestSeq > R.furthestSeq) R.furthestSeq = R.book.furthestSeq;
-    R.cursorSeq = Math.max(0, R.furthestSeq);
+    R.cursorSeq = allowedProgress(R.chapters[R.ch] ? currentParaRange()?.seqEnd ?? 0 : 0);
     await showChapter(chIdx, seq);
     startBeats();
     loadChatHistory();
@@ -779,7 +787,7 @@
       var h = list[i];
       if (!h) continue;
       if (Number.isInteger(h.ch) && h.ch !== R.ch) continue;
-      if (h.seq <= R.cursorSeq) map[h.seq] = h;
+      if (h.seq <= R.cursorSeq && (h.unlockSeq??h.seq)<=R.cursorSeq) map[h.seq] = h;
     }
     return map;
   }
@@ -1000,11 +1008,21 @@
     var payload = (event === "open" || event === "close")
       ? { bookId: R.book.bookId, event: event }
       : beatPayload(event, range);
+    if (R.atlasPreview && event==="page") return;
+    window.BBManager?.beat(payload);
+    if (window.BBManager && event==="page" && Number.isInteger(payload.seqEnd)) advanceCursorFromReading(payload.seqEnd);
+    if (R.atlasPreview || (window.BBManager?.blocked() && (event==="page" || event==="beat"))) return;
+    if (window.BBManager) {
+      payload.confirmedSeq=window.BBManager.furthest();
+      if (event==="page" && payload.seqEnd>payload.confirmedSeq) return;
+    }
     apiPost("/beat", payload).then(function (res) {
+      if (window.BBManager) return;
+      var seqEnd = payload.seqEnd;
       if (event === "page" && res && Number.isInteger(res.furthestSeq) && res.furthestSeq > R.furthestSeq) {
         R.furthestSeq = res.furthestSeq;
         if (R.lockMode === "auto") {
-          var target = Math.max(0, R.furthestSeq);
+          var target = allowedProgress(seqEnd);
           if (target !== R.cursorSeq) {
             R.cursorSeq = target;
             updateCursorUi();
@@ -1575,18 +1593,26 @@
 
   /* ══════════ 高能段评：后台扫描 + 气泡浮层 ══════════ */
 
+  let scanTimer;
+  function scheduleHighlights(){
+    clearTimeout(scanTimer);
+    scanTimer=setTimeout(()=>{if (R.book && reader.classList.contains("open")) requestHighlights(R.ch);},1800);
+  }
   async function requestHighlights(chapterIdx) {
+    if (window.BBManager?.blocked() || !R.book) return;
+    const cap=R.cursorSeq;
+    if (window.BBManager && R.highlights[chapterIdx]?.scannedTo < cap) delete R.highlights[chapterIdx];
     if (!R.book) return;
     if (R.highlights[chapterIdx] || R.highlightsLoading[chapterIdx]) return;
     var pending = R.highlightsLoading;
     pending[chapterIdx] = true;
     try {
-      // 后台静默扫描整章（光标传全书最大 seq 以取整章结果），可见性由前端按 cursorSeq 动态控制：
+      // 发布版只扫描当前进度以内的未缓存段落。
       // 只渲染 seq <= cursorSeq 的段落气泡，避免拖动滑块时重复请求。
       var res = await apiPost("/highlights", {
         bookId: R.book.bookId,
         chapterIdx: chapterIdx,
-        cursorSeq: maxSeq(),
+        cursorSeq: window.BBManager ? cap : maxSeq(),
       });
       if (pending !== R.highlightsLoading) return;
       R.highlights[chapterIdx] = (res.highlights || []).map(function (h) { return Object.assign({ ch: chapterIdx }, h); });
@@ -1595,6 +1621,7 @@
       R.highlights[chapterIdx] = [];
     } finally {
       delete pending[chapterIdx];
+      if (pending===R.highlightsLoading && R.highlights[chapterIdx]) R.highlights[chapterIdx].scannedTo=cap;
     }
     // 若仍在当前章且阅读器打开，轻量刷新荧光笔划可见性（不打断当前位置）
     if (R.ch === chapterIdx && R.chapters[R.ch] && reader.classList.contains("open")) {
@@ -1627,6 +1654,8 @@
     opts = opts || {};
     var bookId = R.book && R.book.bookId;
     if (!bookId || !anno) return null;
+    await window.BBManager?.beforeAI();
+    if (bookId!==R.book?.bookId) return null;
     var startedAt = Date.now();
     var targetDelay = chatTargetDelay();
     var res = null;
@@ -2194,7 +2223,7 @@
   // 只渲染正文与引用胶囊；不展示任何拦截类徽章或提示条
   function renderChat() {
     var log = $("chat-log");
-    var messages = R.chatMessages.filter(function (m) { return m.cursorSeq == null || m.cursorSeq <= R.cursorSeq; });
+    var messages = window.BBManager ? R.chatMessages : R.chatMessages.filter(function (m) { return m.cursorSeq == null || m.cursorSeq <= R.cursorSeq; });
     if (!messages.length) {
       log.innerHTML = '<div class="empty-tip">和书友聊聊刚读到的这一页吧。<br>它只知道你读到的地方，不会剧透后面。</div>';
       return;
@@ -2368,9 +2397,12 @@
     var input = $("chat-input");
     var text = input.value.trim();
     if (!text) return;
+    const sendingBook=R.book;
+    R.chatSending=true;
+    await window.BBManager?.beforeAI();
+    if (sendingBook!==R.book) { R.chatSending=false; return; }
     input.value = "";
     autoGrowChatInput();
-    R.chatSending = true;
     // 精准传入当前屏幕正在看的段落：优先取当前屏起始段 currentParaRange().seqStart，并限制 <= R.cursorSeq，
     // 这样停留在《蝶恋花》等页面问「这几首诗什么意思」时，后端视口上下文（currentSeq ± 12）一定精准覆盖当前屏幕上的诗句。
     var range = currentParaRange();
@@ -2392,6 +2424,7 @@
         currentSeq: curSeq,
       });
       await awaitTypingPace(startedAt, targetDelay);
+      if (sendingBook!==R.book) return;
       R.chatMessages.push({
         id: res.messageId,
         role: "assistant",
@@ -2404,6 +2437,7 @@
       if (res && res.llmError) notifyLlmError(res.llmError);
     } catch (e) {
       await awaitTypingPace(startedAt, targetDelay);
+      if (sendingBook!==R.book) return;
       R.chatMessages.push({ role: "assistant", content: "（书友暂时没接上话：" + e.message + "）", citations: [], createdAt: new Date().toISOString() });
     } finally {
       R.chatSending = false;
@@ -2414,7 +2448,7 @@
 
   function updateChatStatus(res) {
     var status = "已就绪";
-    if (res && res.mode) status = (res.mode === "live" ? "Live 大模型" : "Mock 演示模式") + " · 上下文 " + (res.budget ? res.budget.total : "-") + " tokens";
+    if (res && res.mode) status = (res.mode === "live" ? "Live 大模型" : offlineLabel(R.llmConfig)) + " · 上下文 " + (res.budget ? res.budget.total : "-") + " tokens";
     if (res && res.llmError) {
       status = "Live 请求失败，已暂退 Mock：" + res.llmError + "（请检查 ⚙ 设置中的 Model / Base URL）";
       var stEl = $("chat-status");
@@ -2422,7 +2456,7 @@
     }
     var stEl2 = $("chat-status");
     if (stEl2) stEl2.classList.remove("err");
-    if (R.llmConfig && !res) status = (R.llmConfig.mode === "live" ? "Live 大模型" : "Mock 演示模式");
+    if (R.llmConfig && !res) status = (R.llmConfig.mode === "live" ? "Live 大模型" : offlineLabel(R.llmConfig));
     $("chat-status").textContent = status;
   }
 
@@ -2577,6 +2611,7 @@
 
   /* ── LLM 配置弹窗 ── */
 
+  function offlineLabel(cfg){ return cfg?.mode==="mock" ? "Mock 演示模式" : "本地阅读（AI 未连接）"; }
   async function openLlmDlg() {
     resetModelPicker();
     $("llm-dlg").classList.add("open");
@@ -2590,10 +2625,10 @@
       $("llm-base").value = cfg.baseUrl || "";
       $("llm-model").value = cfg.model || "";
       $("llm-key").value = "";
-      $("llm-key").placeholder = cfg.hasApiKey ? "已配置（" + (cfg.apiKeyMasked || "****") + "），留空沿用" : "未配置，留空则使用 Mock 演示模式";
+      $("llm-key").placeholder = cfg.hasApiKey ? "已配置（" + (cfg.apiKeyMasked || "****") + "），留空沿用" : "未配置，留空则使用 本地阅读（AI 未连接）";
       var st = $("llm-status");
       st.className = "dlg-status " + (cfg.mode === "live" ? "live" : "mock");
-      st.textContent = cfg.mode === "live" ? "当前模式：Live 大模型（" + (cfg.model || "") + "）" : "当前模式：Mock 演示模式（未配置 Key）";
+      st.textContent = cfg.mode === "live" ? "当前模式：Live 大模型（" + (cfg.model || "") + "）" : "当前模式："+offlineLabel(cfg);
       updateChatStatus(null);
     } catch (e) {
       toast("读取配置失败：" + e.message);
@@ -2611,7 +2646,7 @@
       var res = await apiPost("/llm-config", patch);
       R.llmConfig = res;
       $("llm-dlg").classList.remove("open");
-      toast("已保存：" + (res.mode === "live" ? "Live 模式" : "Mock 演示模式"));
+      toast("已保存：" + (res.mode === "live" ? "Live 模式" : offlineLabel(R.llmConfig)));
       updateChatStatus(null);
     } catch (e) { toast("保存失败：" + e.message); }
   });
@@ -2974,6 +3009,13 @@
     if (!e.target.closest("#sel-menu")) closeSelMenu();
   });
 
+  window.BBManager?.init({R,apiGet,apiPost,toast,loadKnowledge,currentParaRange,openLlmDlg,onMode:function(){
+    if (!R.book || !R.manifest || !R.chapters[R.ch] || R.atlasPreview) return;
+    R.lockMode="auto";
+    advanceCursorFromReading(currentParaRange()?.seqEnd ?? 0);
+    scheduleHighlights();
+  }});
+  window.BookBudAtlas?.({R,jumpToSeq,returnToPrevPos,setCursorManual,refreshCursorDependents,updateCursorUi,seqToChapter,toast,closeSelMenu});
   applyTheme();
   applyReadingMode();
   applyTypography();

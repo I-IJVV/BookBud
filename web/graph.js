@@ -41,6 +41,7 @@
       if (params && params.dataType === "node" && params.data && params.data.entityId) {
         self.selectedId = params.data.entityId;
         if (typeof self.opts.onSelect === "function") self.opts.onSelect(params.data.entityId);
+        global.atlasView?.pick(params.data.entityId);
         self._applySelection();
       }
     });
@@ -61,12 +62,43 @@
 
   BookBudGraph.prototype.update = function (knowledge) {
     var data = knowledge || {};
+    const reset = this.cursorSeq > data.cursorSeq || !data.entities?.length;
+    if (reset) {
+      this.chart?.clear?.();
+      this.el.querySelectorAll?.(".at-merging").forEach(label => label.remove());
+    }
+    if (global.atlasView) data = global.atlasView.project(data);
+    const merges = [];
+    // Record only the names visible at the immediately preceding reading position.
+    if (!reset && this.cursorSeq < data.cursorSeq && this.el.offsetWidth && this.chart?.getModel &&
+        !global.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const series = this.chart.getModel()?.getSeriesByIndex(0);
+      this.entities.forEach((old,index) => {
+        const target = data.entities.find(e => old.name !== e.name && e.aliases?.includes(old.name));
+        const point = target && series?.getData().getItemLayout(index);
+        if (point) merges.push({name:old.name, id:target.id, start:series.coordinateSystem.dataToPoint(point)});
+      });
+    }
     this.entities = Array.isArray(data.entities) ? data.entities : [];
     this.relations = Array.isArray(data.relations) ? data.relations : [];
     this.events = Array.isArray(data.events) ? data.events : [];
     this.cursorSeq = Number(data.cursorSeq) || 0;
     if (this.selectedId && !this.entities.some(function (e) { return e.id === this.selectedId; }, this)) this.selectedId = null;
     this._render();
+    for (const {name,id,start} of merges) {
+      const series = this.chart.getModel().getSeriesByIndex(0);
+      const point = series.getData().getItemLayout(this.entities.findIndex(e => e.id === id));
+      if (!point) continue;
+      const end = series.coordinateSystem.dataToPoint(point);
+      const label = document.createElement("span");
+      label.className = "at-merging";
+      label.textContent = name;
+      this.el.appendChild(label);
+      const frames = [start,end].map(([x,y],i) => ({
+        transform:"translate("+x+"px,"+y+"px) translate(-50%,-50%) scale("+(i?0.45:1)+")",opacity:1-i
+      }));
+      label.animate(frames,{duration:750,easing:"ease-in-out"}).onfinish = () => label.remove();
+    }
   };
 
   BookBudGraph.prototype._palette = function () {
@@ -76,7 +108,7 @@
   BookBudGraph.prototype._render = function () {
     if (!this.chart) return;
     var palette = this._palette();
-    var factionIndex = {};
+    var factionIndex = Object.create(null);
     var nodes = this.entities.map(function (e, i) {
       if (!(e.faction in factionIndex)) factionIndex[e.faction] = Object.keys(factionIndex).length;
       var color = palette[factionIndex[e.faction] % palette.length];
@@ -84,6 +116,7 @@
       return {
         id: e.id,
         entityId: e.id,
+        symbol: e.kind === "item" ? "diamond" : e.kind === "group" ? "roundRect" : "circle",
         name: e.name,
         value: e.firstAppearSeq,
         importance: e.importance,
@@ -95,7 +128,7 @@
           shadowBlur: isSelected ? 16 : 6,
           shadowColor: isSelected ? "rgba(240,180,41,0.65)" : "rgba(0,0,0,0.14)",
         },
-        label: { show: true, fontSize: 11, color: this._labelColor(), position: "bottom", distance: 4 },
+        label: { show: true, fontSize: isSelected ? 14 : 12, fontFamily: "Microsoft YaHei", color: this._labelColor(), position: "bottom", distance: 4 },
         category: e.faction || "其他",
         firstAppearSeq: e.firstAppearSeq,
       };
@@ -104,6 +137,8 @@
     var edgeColors = { warm: "#c79a3a", tense: "#b05a4a", neutral: "#8a8272" };
     var links = this.relations.map(function (r) {
       return {
+        id: JSON.stringify([r.source,r.target,!!r.directed]),
+        symbol: ["none",r.directed ? "arrow" : "none"],
         source: r.source,
         target: r.target,
         value: r.label,
@@ -113,11 +148,12 @@
           curveness: 0.12,
           opacity: 0.75,
         },
-        label: { show: false },
+        label: { show: !!global.atlasView?.labels(), formatter: function () { return r.label; }, fontSize: 11 },
       };
     });
 
     var option = {
+      animation: !global.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       backgroundColor: "transparent",
       animationDuration: 420,
       animationDurationUpdate: 420,
@@ -139,15 +175,17 @@
       },
       series: [{
         type: "graph",
+        labelLayout: { hideOverlap: true },
         layout: "force",
         roam: true,
         draggable: true,
         scaleLimit: { min: 0.5, max: 2.2 },
-        force: { repulsion: 420, edgeLength: [80, 150], gravity: 0.12, friction: 0.3, layoutAnimation: true },
+        // ECharts disables all node/edge transitions when animating the force solver.
+        force: { repulsion: 420, edgeLength: [80, 150], gravity: 0.12, friction: 0.3, layoutAnimation: nodes.length > 56 },
         emphasis: { focus: "adjacency", lineStyle: { width: 2.5 } },
         data: nodes,
         links: links,
-        edgeSymbol: ["none", "arrow"],
+        edgeSymbol: ["none", "none"],
         edgeSymbolSize: [0, 6],
         edgeLabel: { show: false },
       }],
