@@ -99,7 +99,16 @@ async function verify() {
     if(q(".reader.resizing") || panel.offsetWidth!==before.width-80 || parseFloat(flow.style.columnWidth)!==viewport.clientWidth-92) throw Error("resize settle");
     if(q("#r-title").textContent!==before.title || !q("#r-flow p")) throw Error("resize layout");
   } finally { window.requestAnimationFrame=realRaf; }
-  return "PASS: real ECharts render, expand, progress cap, chapter sync, clues, profile, 1/2 degree, rewind, return, collapse, lookup, resize";
+  // 折叠后的展开按钮与收起按钮同款，位于功能栏下方，点击可恢复侧栏。
+  q("#side-collapse-btn").click();
+  await sleep(280);
+  const reopen=q("#side-reopen-btn"),topbar=q("#reader-top"),rr=reopen.getBoundingClientRect();
+  if(reopen.className!=="side-tool" || reopen.textContent.trim()!=="‹") throw Error("reopen style");
+  if(reopen.offsetParent===null || rr.top<topbar.offsetHeight || rr.right>q("#reader-main").getBoundingClientRect().right) throw Error("reopen placement");
+  reopen.click();
+  await sleep(280);
+  if(q("#side-panel").classList.contains("collapsed") || reopen.style.display!=="none") throw Error("reopen action");
+  return "PASS: real ECharts render, expand, progress cap, chapter sync, clues, profile, 1/2 degree, rewind, return, collapse, lookup, resize, reopen";
 }
 app.whenReady().then(async()=>{
   const server=await require("../server").startServer({port:0,quiet:true});

@@ -10,9 +10,9 @@
 
 ## 任务与数据
 
-server.js 将 POST /api/builder 交给 lib/builder.js 的 handle。jobs 列出已有任务，status 返回指定书状态和目标估计。start 和 resume 需要 consent 为 true，并且全局上传协议已通过。随读模式由 plan(j, m, cursorSeq) 计算：从已确认进度之后按完整段落最多累计 2,000 字，可跨章但不拆分段落；单段本身超过 2,000 字时不会自动预取该段。auto 仅对已开启 follow 的正常任务生效，传入新的 cursorSeq，跳跃超过处理位置时拒绝；单次追加不足 800 字且新增预取达到 500 字时视为跳读，避免反复触发计费。pause 与 cancel 中止网络请求，cancel 额外关闭跟读。恢复时保留已完成段落，未完成的一段可能再次产生费用。重启遇到 running 或 queued 状态统一改为 paused，不主动弹窗。进程内只处理一本书，候选书排队。correct 从指定 cursorSeq 修正实体显示名。export 与 import 用于主动备份与恢复。
+server.js 将 POST /api/builder 交给 lib/builder.js 的 handle。jobs 列出已有任务，status 返回指定书状态和目标估计。start 和 resume 需要 consent 为 true，并且全局上传协议已通过。随读模式由 plan(j, m, cursorSeq) 计算：从当前进度之后按完整段落最多累计 2,000 字，可跨章但不拆分段落；单段本身超过 2,000 字时不会自动预取该段。auto 仅对已开启 follow 的正常任务生效，直接接收新的 cursorSeq：不再判断阅读速度，也不要求跳跃前确认；新目标大于已规划目标时更新 targetSeq 并继续排队或运行中的任务，回退到旧位置时保留已有更大目标。resume 若携带 cursorSeq，也会把跟读目标更新到当前进度加约 2,000 字。pause 与 cancel 中止网络请求，cancel 额外关闭跟读。恢复时保留已完成段落，未完成的一段可能再次产生费用。重启遇到 running 或 queued 状态统一改为 paused，不主动弹窗。进程内只处理一本书，候选书排队。correct 从指定 cursorSeq 修正实体显示名。export 与 import 用于主动备份与恢复。
 
-每次请求发送当前尚未解析的完整段落窗口（已读内容补齐到当前进度，向前最多预取进度之后 2,000 字），以及最多 8 个未解决伏笔的摘要；窗口可以跨章，剩余内容会在后续请求继续发送。增量文件位于 extraction/<bookId>/<generation>/<part>.json，包含原始抽取和按段落窗口生成的 delta；job.json 记录 parts、throughSeq 与 targetSeq。先落盘当前窗口，再原子替换 job.json 中的进度。导入先构造新一代，再切换指针，旧代不会自动回收。窗口超过模型上下文或服务不支持 JSON 时会暂停并记录错误，用户可换模型后继续。任务失败、关闭或取消不能保证供应商停止计费。旧 config 独立的 extraction/model.json 已不再读取。
+每次请求发送当前尚未解析的完整段落窗口，以及最多 8 个未解决伏笔的摘要；除单段本身超过 2,000 字外，单次窗口累计不超过约 2,000 字，窗口可以跨章，剩余内容会在后续请求继续发送。跳跃后追赶历史进度时也按该长度分片，不会把整章内容一次性发给模型。增量文件位于 extraction/<bookId>/<generation>/<part>.json，包含原始抽取和按段落窗口生成的 delta；job.json 记录 parts、throughSeq 与 targetSeq。先落盘当前窗口，再原子替换 job.json 中的进度。导入先构造新一代，再切换指针，旧代不会自动回收。窗口超过模型上下文或服务不支持 JSON 时会暂停并记录错误，用户可换模型后继续。任务失败、关闭或取消不能保证供应商停止计费。旧 config 独立的 extraction/model.json 已不再读取。
 
 ## 阅读快照
 
@@ -22,4 +22,4 @@ snapshot(bookId,cursorSeq) 返回仅供后端的快照，futureNames 只用于�
 
 ## 验证
 
-执行 node tests/builder.test.js 与 node tests/builder-window.test.js。脚本在临时目录中模拟云端返回，检查身份揭晓前后、关系变更、伏笔回收、提前姓名抑制、排队、重启暂停、恢复、取消、导出、2,000 字预取窗口、跨章增量与上传协议，不消耗模型费用。
+执行 node tests/builder.test.js 与 node tests/builder-window.test.js。脚本在临时目录中模拟云端返回，检查身份揭晓前后、关系变更、伏笔回收、提前姓名抑制、排队、重启暂停、恢复、取消、导出、2,000 字预取窗口、跨章增量、跳跃后的 2,000 字分片追赶与上传协议，不消耗模型费用。

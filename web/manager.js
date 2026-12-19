@@ -1,4 +1,4 @@
-﻿// BookBud · 阅读进度和统一授权的后台解析
+// BookBud · 阅读进度和统一授权的后台解析
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -9,14 +9,14 @@
   const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k,v) => { try { localStorage.setItem(k,String(v)); } catch {} };
   const mode = () => read("bb5-mode") || "strict";
-  let ctx, R, active, marker, busy, gap=false, asking=false, pollTimer;
+  let ctx, R, active, busy, asking=false, pollTimer;
   const idOf = () => R?.book?.bookId;
   function furthest(id = idOf()) { return Math.max(0,Number(read(key(id)))||0); }
   function numberAt(seq, list) {
     const n = list.findIndex(c => seq < c.baseSeq+c.paraCount);
     return n < 0 ? list.length : n+1;
   }
-  function blocked() { return gap || !!R?.atlasPreview; }
+  function blocked() { return !!R?.atlasPreview; }
   function accept(seq,force=false) {
     if (force || seq > furthest()) {
       write(key(idOf()), seq);
@@ -45,36 +45,14 @@
     }
   }
 
-  // Sequential credit uses foreground dwell time, never time spent behind a dialog.
   function visible() {
     return !document.hidden && !document.querySelector(".dlg-mask.open,.sheet.open,dialog[open]") && !R.atlasPreview;
   }
-  function resetClock() { if (marker) marker.time=performance.now(); }
   function beat(payload) {
-    const {bookId,event,chapter,seqStart,seqEnd} = payload;
-    if (event==="open" || event==="close") { marker=null; gap=false; return; }
+    const {bookId,event,seqEnd} = payload;
+    if (event==="open" || event==="close") return;
     if (!Number.isInteger(seqEnd) || !visible() || !R.manifest || idOf()!==bookId) return;
-    const limit=furthest(), now=performance.now(), last=marker;
-    const same=last && last.id===bookId && last.chapter===chapter && last.start===seqStart && last.end===seqEnd;
-    const elapsed=last ? (now-last.time)/1000 : 0;
-    const pace=Number(read("bb5-pace"))||600;
-    const minTime=last ? Math.min(50,Math.max(1,last.chars*30/pace)) : 0;
-    if (same && !gap && !jobs.get(bookId)?.follow) return;
-    const skipped=seqStart>limit+1 || (!last && seqStart>limit && limit===0);
-    const rapid=last && !same && seqEnd>limit && elapsed<minTime && seqStart>last.start;
-    const over=seqEnd>limit && (skipped || rapid || (gap && seqStart>limit && elapsed<minTime));
-    if (over && !gap) ctx.toast("已临时跳转，自动解析暂停。可在设置中确认已读位置");
-    gap=over;
-    if (!same) {
-      const ch=R.chapters[chapter];
-      const chars=ch?.paragraphs.slice(seqStart-ch.baseSeq,seqEnd-ch.baseSeq+1).join("").length || 120;
-      marker={id:bookId, chapter, start:seqStart,end:seqEnd,time:now,chars};
-    }
-    if (gap) return;
     accept(seqEnd);
-    if (last && !same && elapsed>=minTime && elapsed<240 && last.chars>50 && seqStart>last.start) {
-      write("bb5-pace",Math.round(.8*pace+.2*Math.max(180,Math.min(1800,last.chars*60/elapsed))));
-    }
     advance(bookId,seqEnd);
   }
   const cloudBook=id=>"bb5-cloud-"+id;
@@ -100,7 +78,6 @@
     const job=jobs.get(id);
     if (!allowed(id) || !job?.follow || !["running","queued","done"].includes(job.state) || busy || R.lockMode==="manual") return;
     if(lastSubmitted?.id===id && lastSubmitted.cursorSeq>=cursorSeq)return;
-    if(cursorSeq>job.targetSeq+1) return;
     busy=true;
     try {
       const res=await api(id,"auto",{cursorSeq});
@@ -117,7 +94,7 @@
     document.body.append(box);
     if (box.showModal) box.showModal(); else box.open=true;
     box.addEventListener("keydown",e=>e.stopPropagation());
-    box.addEventListener("close",()=>{box.remove();resetClock();});
+    box.addEventListener("close",()=>{box.remove();});
     return box;
   }
   function ask(title,body,yes,no="取消",field="") {
@@ -136,21 +113,15 @@
     asking=true;
     const id=idOf();
     try {
-      const seq=ctx.currentParaRange()?.seqEnd;
-      const cursorSeq=gap && !R.atlasPreview && Number.isInteger(seq)?seq:furthest(id);
+      const cursorSeq=furthest(id);
       const s=await api(id,"status",{follow:true,cursorSeq});
       if (id!==idOf() || !await authorize(id) || id!==idOf()) return false;
-      const follow=s.state==="idle" || (s.follow && ["queued","running","done"].includes(s.state));
-      const jump=!R.atlasPreview && (gap || (s.follow && cursorSeq>s.targetSeq+1));
-      if (jump) {
-        const question=follow?"将从上次解析位置补齐到当前进度，并预取最多 2,000 字。预计"+yuan(s.estimatedCost)+"。":"确认后将已读进度推进到当前页。";
-        if (!await ask("确认已读进度？","当前为临时跳转。"+question+"保留原进度时，伴读只参考原先已读内容。",follow?"确认并解析到这里":"标记已读","保留原进度")) return true;
-        gap=false;accept(cursorSeq);resetClock();
-      }
-      if(follow && (jump || s.state==="idle")) {
-        if(["running","queued"].includes(s.state))await api(id,"pause");
+      if(s.state==="idle") {
         const started=await api(id,"start",{follow:true,cursorSeq,consent:true});
         lastSubmitted={id,cursorSeq};remember(started);poll();
+      } else if(s.follow && ["queued","running","done"].includes(s.state)) {
+        remember(s);
+        await advance(id,cursorSeq);
       }
       return true;
     } catch(e) {ctx.toast(e.message);return false;}
@@ -207,9 +178,9 @@
           </div>
         </div>
         <section>
-          <h3>随阅读进度解析 · 提前最多 2,000 字</h3>
+          <h3>随阅读进度解析 · 提前约 2,000 字</h3>
           <p id="bb-estimate"></p>
-          <small>预取保留完整段落，翻页间隔和字数用于估计阅读速度。快速跳转时暂停自动解析。</small>
+          <small>解析始终跟随最新阅读进度动态追加，保留完整段落，不会因翻页速度暂停。</small>
         </section>
         <details id="bb-model-details">
           <summary>模型与授权 · ${escape(cfg.model||"未配置")}</summary>
@@ -239,7 +210,7 @@
       };
       $("bb-accept").onclick=()=>{
         const seq=ctx.currentParaRange()?.seqEnd;
-        if(Number.isInteger(seq)) {gap=false;accept(seq,true);box.close();ctx.toast("已更新阅读进度");}
+        if(Number.isInteger(seq)) {accept(seq,true);box.close();ctx.toast("已更新阅读进度");}
       };
       $("bb-llm").onclick=()=>{box.close();ctx.openLlmDlg();};
       $("bb-revoke").onclick=async()=>{
@@ -310,7 +281,6 @@
     button.className="bb-entry";button.textContent="知识库";
     button.onclick=()=>{$("theme-dlg").classList.remove("open");open(R.book);};
     (document.querySelector("#theme-dlg .ai-settings")||document.querySelector("#theme-dlg .dlg-btns")).append(button);
-    document.addEventListener("visibilitychange",resetClock);
     syncConsent();poll();
   }
   window.BBManager={init,mode,beat,blocked,furthest,beforeAI,correct,allowed,syncConsent};

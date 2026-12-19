@@ -542,9 +542,8 @@ button { cursor: pointer; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* Leave the reopening control accessible even when the top bar is hidden. */
-#side-reopen-btn {position:absolute;right:16px;top:11px;z-index:14;min-height:30px;color:var(--accent);box-shadow:0 1px 6px var(--shadow)}
-.reader-main:has(#side-reopen-btn:not([style*="none"])) .reader-top{padding-right:118px}
+/* Same look as the collapse button; sits just below the auto-hiding top toolbar. */
+#side-reopen-btn {position:absolute;right:14px;top:58px;z-index:14}
 .reader-main{container-type:inline-size}
 @container(max-width:780px){.cursor-slider{width:clamp(65px,18cqw,150px)}.r-title{min-width:0}.ci-label{display:none}.cursor-bar{gap:5px}}
 .side-tabs{justify-content:space-around}

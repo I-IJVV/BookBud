@@ -1,4 +1,4 @@
-﻿const fs=require("node:fs");
+const fs=require("node:fs");
 const assert=require("node:assert/strict");
 const path=require("node:path");
 const {JSDOM}=require("jsdom");
@@ -24,6 +24,7 @@ async function check(){
     if(url==="/consent")return Object.assign(consent,body);
     if(body.action==="jobs")return{jobs:[status]};
     if(body.action==="start")Object.assign(status,{state:"done",follow:true,targetSeq:body.cursorSeq+10});
+    if(body.action==="auto")Object.assign(status,{state:"done",follow:true,targetSeq:body.cursorSeq+10});
     return status;
   },toast:()=>{},currentParaRange:()=>({seqEnd:R.ch*3+2}),loadKnowledge:()=>{}});
   await wait();
@@ -36,6 +37,7 @@ async function check(){
   }
   page(0);await wait();
   assert(!calls.some(c=>c.action==="start"));
+  assert.equal(M.furthest(),2);
   const denied=M.beforeAI();await wait();
   const dialog=d.querySelector("dialog");
   assert(dialog.textContent.includes("https://example.com"));
@@ -51,16 +53,16 @@ async function check(){
   time+=5000;page(1);await wait();
   assert.equal(M.furthest(),5);
   assert.equal(calls.find(c=>c.action==="auto").cursorSeq,5);
-  time+=60000;page(29);time+=60000;page(29);
-  assert(M.blocked());
-  assert.equal(M.furthest(),5);
-  assert.equal(calls.filter(c=>c.action==="auto").length,1);
-  const prompt=M.beforeAI();await wait();
-  assert(d.querySelector("dialog").textContent.includes("补齐"));
-  d.querySelector("dialog button.primary").click();await prompt;
-  assert.equal(calls.filter(c=>c.action==="start").at(-1).cursorSeq,89);
+  time+=60000;page(29);await wait();
+  assert.equal(M.furthest(),89);
+  assert.equal(calls.filter(c=>c.action==="auto").at(-1).cursorSeq,89);
+  assert(!M.blocked());
+  assert.equal(await M.beforeAI(),true);
+  assert(!d.querySelector("dialog"));
+  assert.equal(calls.filter(c=>c.action==="start").length,1);
   assert.equal(M.furthest(),89);
   assert.equal(calls.filter(c=>c.accepted).length,1);
-  console.log("管理界面通过：首次授权、按书启用、随读预取、跳章保护及显式补齐");
+  R.atlasPreview=true;assert(M.blocked());R.atlasPreview=false;
+  console.log("管理界面通过：首次授权、按书启用、随读持续跟随及无速度拦截");
 }
 check().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>dom.window.close());

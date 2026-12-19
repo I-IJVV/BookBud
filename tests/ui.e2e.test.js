@@ -447,11 +447,14 @@ async function main() {
     document.querySelector("#side-collapse-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     assert.ok(document.querySelector("#side-panel").classList.contains("collapsed"), "面板应折叠");
     assert.strictEqual(document.querySelector("#side-resizer").style.display, "none", "折叠时应同步隐藏分隔条");
+    const reopenBtn = document.querySelector("#side-reopen-btn");
+    assert.strictEqual(reopenBtn.className, "side-tool", "展开按钮应与收起按钮同样式");
+    assert.strictEqual(reopenBtn.textContent.trim(), "‹", "展开按钮只显示与收起对应的箭头");
     await sleep(160);
     assert.strictEqual(flow.style.columnWidth, "1100px", "折叠后应通过 relayout 重算 columnWidth（当前：" + flow.style.columnWidth + "）");
     // 展开面板：同步恢复分隔条并再次重算回窄列宽
     fakeViewportWidth = 800;
-    document.querySelector("#side-reopen-btn").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    reopenBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     assert.ok(!document.querySelector("#side-panel").classList.contains("collapsed"), "面板应重新展开");
     assert.strictEqual(document.querySelector("#side-resizer").style.display, "", "展开时应同步恢复分隔条");
     assert.strictEqual(document.querySelector("#side-reopen-btn").style.display, "none", "展开后隐藏「伴读面板」按钮");
