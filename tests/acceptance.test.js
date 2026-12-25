@@ -388,6 +388,18 @@ async function main() {
 
   console.log("\n[5] 防剧透问答 POST /api/chat（full 模式物理门禁 + ≤4000 预算 + 黑名单哨兵）");
   let chatFullSpoiler;
+  await test("旧回答的场景、邻近引文与不规范标记可定位，越界引用被移除", async () => {
+    const { restoreReferences } = require("../lib/chat");
+    const view = { getPara(seq) {
+      assert.ok(seq <= 6);
+      return {seq, ch: 0, text: seq === 4 ? "窗边的灯忽然亮了。" : "夜色很深。"};
+    }};
+    assert.strictEqual(restoreReferences("seq 2 附近：他说“窗边的灯忽然亮了”。", view, 6),
+      "他说“窗边的灯忽然亮了”。[[ch:0,seq:4]]");
+    assert.strictEqual(restoreReferences("[ch:9, seq:2][[ch:0,seq:8]]", view, 6), "[[ch:0,seq:2]]");
+    assert.strictEqual(restoreReferences("“窗边的灯忽然亮了”", view, 6, [view.getPara(4)]), "“窗边的灯忽然亮了”[[ch:0,seq:4]]");
+  });
+
   await test("full 模式：输入 <= 4000 tokens、返回引用锚点、budget.slots 分槽明细", async () => {
     const r = await post("/api/chat", {
       bookId: "tide",
@@ -411,6 +423,19 @@ async function main() {
     // 回复与响应中不得出现未解锁实体
     const locked = rawEntities.filter((e) => e.firstAppearSeq > 6);
     for (const e of locked) assert.ok(!r.json.reply.includes(e.name), `回复泄露未解锁实体：${e.name}`);
+  });
+
+  await test("旧解析把代词当人名时仍可回答，未来人物继续拦截", async () => {
+    const { project } = require("../lib/builder-graph");
+    const { matchBlacklist } = require("../lib/knowledge");
+    const snapshot = project([{ end: 20, unverified: ["她"], entities: [
+      { name: "他", firstAppearSeq: 15 },
+      { name: "未登场人物", firstAppearSeq: 18 },
+    ], relations: [], merges: [], events: [] }], 10);
+    assert.deepStrictEqual(snapshot.futureNames, ["未登场人物"]);
+    const blacklist = ["他", "她", ...snapshot.futureNames].map(term => ({ term }));
+    assert.deepStrictEqual(matchBlacklist("他在会场。她也到了。", blacklist), []);
+    assert.strictEqual(matchBlacklist("未登场人物会出现。", blacklist)[0].term, "未登场人物");
   });
 
   await test("full 模式黑名单哨兵：套话结局命中未来实体 -> 重写成功并记录拦截日志", async () => {
@@ -631,7 +656,7 @@ async function main() {
     assert.ok(!/unlockSeq/.test(hmapFn), "高能荧光笔可见性只按 seq <= cursorSeq，不被旧 unlockSeq 挡住");
     assert.ok(/opts && opts\.instant/.test(js), "点击随评跳转应使用即时滚动，避免平滑滚动把刚打开的浮层关掉");
     assert.ok(/if \(R\.hlPopSeq !== null && !R\.suppressHlScrollHide\) hideHlPop\(\)/.test(js), "程序化跳转触发的滚动不得立刻关闭目标短评浮层");
-    assert.ok(/if \(anchor && R\.hlPopSeq <= R\.cursorSeq\) positionPopAvoidingAnchor\([\s\S]*?else hideHlPop\(\)/.test(js), "保护期内目标随评已不在已读范围时应关闭浮层");
+    assert.ok(/if \(anchor && R\.hlPopSeq <= friendCap\(\)\) positionPopAvoidingAnchor\([\s\S]*?else hideHlPop\(\)/.test(js), "保护期内目标随评已不在已读范围时应关闭浮层");
   });
   await test("随评安全过滤在生成缓存、接口返回与批注列表读取三处保持一致", async () => {
     const cacheFile = path.join(TMP_DATA, "highlights", "tide", "ch_0.json");
@@ -1474,6 +1499,7 @@ async function main() {
     // System Prompt 明确要求先直接回答问题本身
     const ctx = harness.buildChatContext({ bookId: "tide", message: "这几句诗什么意思？", cursorSeq: 6, currentSeq: 6, history: [], ablationMode: "full" });
     const sys = ctx.messages[0].content;
+    assert.ok(sys.includes("[[ch:X,seq:Y]]") && sys.includes("不用 Markdown") && sys.includes("场景描述出处"));
     assert.ok(/直接回答读者的问题本身/.test(sys), "System Prompt 应要求先直接回答用户的问题本身");
     assert.ok(/释义|白话翻译|赏析/.test(sys), "System Prompt 应要求对诗歌/文言直接给出释义与赏析");
     assert.ok(/不要答非所问/.test(sys), "System Prompt 应明确禁止答非所问");
@@ -1510,7 +1536,7 @@ async function main() {
     });
     assert.strictEqual(badSeed.json.annotation.comments.length, 1);
   });
-  await test("前端约束（v3）：切书状态重置 / 当前屏 currentSeq / 批注红圈样式 / 引用胶囊 ↩ / 无 title / 浮层避让定位 / hl-pop 嵌入回复", async () => {
+  await test("前端约束（v3）：切书状态重置 / 当前屏 currentSeq / 批注红圈样式 / 引用胶囊原文 / 无 title / 浮层避让定位 / hl-pop 嵌入回复", async () => {
     const js = fs.readFileSync(path.join(ROOT, "web", "reader.js"), "utf8");
     const css = fs.readFileSync(path.join(ROOT, "web", "reader.css"), "utf8");
     const html = fs.readFileSync(path.join(ROOT, "web", "reader.html"), "utf8");
@@ -1553,9 +1579,9 @@ async function main() {
     // 批注创建/评论后自动触发书友 ai-reply
     assert.ok(/apiPost\("\/annotations\/"[\s\S]{0,400}ai-reply/.test(js) || /\/ai-reply/.test(js), "前端应自动调用 ai-reply");
     assert.ok(/created\.annotation/.test(js) && /requestAnnoAiReply/.test(js), "新建批注成功后应自动请求书友 AI 评论");
-    // 需求 4：引用胶囊只显示 ↩ + 返回定位按钮
+    // 需求 4：引用胶囊显示原文 + 返回定位按钮
     const renderFn = js.slice(js.indexOf("function renderAssistantHtml"), js.indexOf("function scrollChatToBottom"));
-    assert.ok(/>↩<\/span>/.test(renderFn), ".cite-pill 显示文本应只保留小符号 ↩");
+    assert.ok(/>原文<\/span>/.test(renderFn), ".cite-pill 应明确显示原文入口");
     assert.ok(/data-ch="' \+ ch \+ '" data-seq="' \+ seq \+ '" title="跳转到第' \+ \(ch \+ 1\) \+ '章 · 第' \+ \(seq \+ 1\) \+ '段"/.test(renderFn), "保留 data-ch / data-seq 与悬浮 title");
     assert.ok(!/>↩ 第/.test(renderFn), "胶囊不应再显示「↩ 第X章 · 第Y段」长文案");
     assert.ok(/^\.cite-pill\s*\{[^}]*border-radius:\s*10px/m.test(css), "引用胶囊应为紧凑小圆胶囊");

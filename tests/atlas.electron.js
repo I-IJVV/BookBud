@@ -57,10 +57,61 @@ async function verify() {
   if(q("#r-title").textContent!==first) throw Error("slider jumped reading text");
   if(Number(slider.value)!==25) throw Error("slider progress cap");
   if(!q("#pane-clues .fs-reveal")) throw Error("clues at cap");
+  await toggle();
+  click('[data-tab="clues"]');
+  const clues=q("#pane-clues"), beforeClues=clues.textContent;
+  const oldClue=[...clues.querySelectorAll("button[data-seq]")].find(b=>Number(b.dataset.seq)<15);
+  if(!oldClue)throw Error("missing older clue citation");
+  oldClue.click();
+  await wait(()=>q("#return-pos-btn.open"),"clue jump");
+  await sleep(350);
+  if(clues.textContent!==beforeClues || !clues.contains(oldClue))throw Error("clues changed after citation");
+  click("#return-pos-btn");
+  await wait(()=>q("#r-title").textContent===first,"return from clue");
+  if(clues.textContent!==beforeClues)throw Error("clues changed after return");
+  click('[data-tab="graph"]');
+  await toggle();
+
   const chLabel=q("#at-ch"),foot=q(".graph-foot").getBoundingClientRect(),chRect=chLabel.getBoundingClientRect();
   if(!/回音/.test(chLabel.textContent) || chRect.right>foot.right || foot.right-chRect.right>24 || chRect.top<q("#at-rail").getBoundingClientRect().bottom-1) throw Error("chapter bottom-right");
   if (!q("#foreshadows").hidden) throw Error("unselected events");
-  chart.trigger("click",{dataType:"node",data:nodes()[0]});
+  // Exercise the canvas itself, including empty margins outside the cluster.
+  await sleep(550);
+  const canvas=q("#graph-canvas canvas"), bounds=canvas.getBoundingClientRect();
+  const series=()=>chart.getModel().getSeriesByIndex(0);
+  const nodePoint=i=>{ chart.getZr().refreshImmediately();return series().getData().getItemGraphicEl(i).transformCoordToGlobal(0,0); };
+  async function drag([x,y],dx,dy) {
+    function fire(type,t) {
+      canvas.dispatchEvent(new MouseEvent(type,{bubbles:true,button:0,buttons:type==="mouseup"?0:1,
+        clientX:bounds.left+x+dx*t,clientY:bounds.top+y+dy*t}));
+    }
+    fire("mousemove",0);fire("mousedown",0);
+    for(let i=1;i<=6;i++){fire("mousemove",i/6);await sleep(25);}
+    fire("mouseup",1);await sleep(60);
+  }
+  const beforePan=chart.getViewOfSeriesModel(series()).group.x;
+  await drag([12,15],70,30);
+  const pan=chart.getViewOfSeriesModel(series()).group.x;
+  const afterPan=nodePoint(0);
+  if(Math.abs(pan-beforePan-70)>2)throw Error("empty margin cannot pan");
+  await drag(afterPan,60,45);
+  const afterDrag=nodePoint(0);
+  await sleep(200);
+  const settled=nodePoint(0);
+  if(Math.hypot(settled[0]-afterDrag[0], settled[1]-afterDrag[1])>3)throw Error("node snapped back");
+  if(Math.hypot(afterDrag[0]-afterPan[0]-60,afterDrag[1]-afterPan[1]-45)>20)throw Error("node drag missed");
+  const edges=series().getEdgeData();
+  if(!edges.count())throw Error("no edges");
+  edges.eachItemGraphicEl(edge=>{
+    const line=edge.childOfName("line"), label=edge.getTextContent();
+    if(!label||label.ignore)throw Error("label hidden");
+    const mid=line.transformCoordToGlobal(...line.pointAt(0.5)), pos=label.transformCoordToGlobal(0,0);
+    if(!label.style.text || label.style.text==="{c}")throw Error("missing relation text");
+    if(Math.hypot(mid[0]-pos[0],mid[1]-pos[1])>22)throw Error("detached relation");
+  });
+  if(q(".ec-name"))throw Error("drag opened profile");
+  for(const type of ["mousemove","mousedown","mouseup","click"]) canvas.dispatchEvent(new MouseEvent(type,{
+    bubbles:true,button:0,clientX:bounds.left+settled[0],clientY:bounds.top+settled[1]}));
   await wait(()=>q(".ec-name"),"profile");
   if (!q("#foreshadows.collapsed") || q("#foreshadows").hidden) throw Error("collapsed details");
   if(q("#entity-card [data-depth]") || /关系变化|总览|一度关系|二度关系/.test(q("#entity-card").textContent)) throw Error("legacy relation/depth sections");
@@ -122,7 +173,7 @@ async function verify() {
   click('[data-tab="annos"]');
   await sleep(100);
   if(!q("#pane-annos.on .annos-head")) throw Error("annotation pane");
-  return "PASS: real ECharts render, expand, smooth slider graph, progress cap, bottom-right chapter, clues, profile, rewind, return, collapse, lookup, resize, reopen, annos";
+  return "PASS: real ECharts render, margin pan, node drag, edge alignment, expand, smooth slider graph, progress cap, bottom-right chapter, clues, profile, rewind, return, collapse, lookup, resize, reopen, annos";
 }
 app.whenReady().then(async()=>{
   const server=await require("../server").startServer({port:0,quiet:true});

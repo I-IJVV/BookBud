@@ -121,9 +121,12 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     const facts = [["身份","identity"],["性格","personality"],["实力","strength"]]
       .filter(([,field]) => latest(field)).map(([title,field]) =>
         `<p><b>${title}</b>　${escape(latest(field))}</p>`).join("");
-    const history = profiles.map(p => [p.uptoSeq,p.summary])
-      .filter(([,text]) => text && text !== e.currentSummary).sort((a,b) => b[0]-a[0])
-      .map(([seq,text]) => `<p>${cite(seq,chapter(seq))}<br>${escape(text)}</p>`).join("");
+    const history = profiles.filter(p => p.summary && p.summary !== e.currentSummary)
+      .sort((a,b) => b.uptoSeq-a.uptoSeq)
+      .map(p => {
+        const source = Number.isInteger(p.evidenceSeq) ? cite(p.evidenceSeq, "查看原文") : "";
+        return `<p>${escape(p.summary)}${source ? "<br>"+source : ""}</p>`;
+      }).join("");
     card.innerHTML = `
       <div class="ec-head"><span class="ec-name">${escape(e.name)}</span>
         ${latest("faction") ? '<span class="ec-faction">' + escape(latest("faction")) + '</span>' : ""}
@@ -169,7 +172,7 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
           <div class="fs-title">${escape(ev.title)}
             ${eventKind === "clue" ? '<span class="fs-status">' + (ev.resolved ? "已回收" : "未揭晓") + "</span>" : ""}</div>
           <div class="fs-clue">${escape(ev.clueText)}</div>
-          ${cite(ev.plantedSeq,chapter(ev.plantedSeq))}
+          ${ev.evidenceSeq == null ? (ev.evidenceSeq === undefined ? cite(ev.plantedSeq, chapter(ev.plantedSeq)) : "") : cite(ev.evidenceSeq, chapter(ev.evidenceSeq))}
           ${ev.resolved ? '<div class="fs-reveal">' + escape(ev.revealText) + " " + cite(ev.resolvedSeq,"回收") + "</div>" : ""}
         </div>`).join("") || '<div class="empty-tip">继续阅读以发现情节与伏笔</div>'}
       ${rows.length > eventLimit ? '<button id="at-more">查看更多</button>' : ""}`;
@@ -191,7 +194,7 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
         <article class="fs-item ${ev.resolved ? "resolved" : ""}">
           <div class="fs-title">${escape(ev.title)} <span class="fs-status">${ev.resolved ? "已回收" : "未揭晓"}</span></div>
           <div class="fs-clue">${escape(ev.clueText)}</div>
-          ${cite(ev.plantedSeq,chapter(ev.plantedSeq))}
+          ${ev.evidenceSeq == null ? (ev.evidenceSeq === undefined ? cite(ev.plantedSeq, chapter(ev.plantedSeq)) : "") : cite(ev.evidenceSeq, chapter(ev.evidenceSeq))}
           ${ev.resolved ? '<div class="fs-reveal">' + escape(ev.revealText) + " " + cite(ev.resolvedSeq,"回收") + "</div>" : ""}
         </article>`).join("") || '<div class="empty-tip">已读内容里还没有发现伏笔</div>'}
       ${rows.length > clueLimit ? '<button id="at-next-clues">查看更早的伏笔</button>' : ""}</div>`;
@@ -199,7 +202,7 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
   clues?.addEventListener("click", e => {
     const btn = e.target.closest("button");
     if (btn?.id === "at-next-clues") { clueLimit += 30; renderClues(R.knowledge); }
-    if (btn?.dataset.seq != null && +btn.dataset.seq <= R.cursorSeq) jumpToSeq(+btn.dataset.seq).catch(e => toast(e.message));
+    if (btn?.dataset.seq != null && +btn.dataset.seq <= R.cursorSeq) jumpToSeq(+btn.dataset.seq, undefined, {instant:true}).catch(e => toast(e.message));
   });
   wrap.addEventListener("click", e => {
     const button = e.target.closest("button");
@@ -210,7 +213,7 @@ window.BookBudAtlas = function ({R, jumpToSeq, returnToPrevPos, setCursorManual,
     if (button.id === "at-more") { eventLimit += 30; renderEvents(activeData,activeData.entities.find(n => n.id===eventOwner)); }
     if (d.seq != null && +d.seq <= R.cursorSeq) {
       if (wide()) expand(false);
-      jumpToSeq(+d.seq).catch(e => toast(e.message));
+      jumpToSeq(+d.seq, undefined, {instant:true}).catch(e => toast(e.message));
     }
   });
   $("sel-menu").insertAdjacentHTML("beforeend", '<button class="sel-menu-item" style="display:none" role="menuitem" id="at-lookup">查看档案</button>');

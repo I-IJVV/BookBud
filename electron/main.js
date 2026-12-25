@@ -9,7 +9,16 @@ const os = require("os");
 const { spawn } = require("child_process");
 const { prepareDataDir } = require("./prepare-data");
 
-const DEFAULT_PORT = Number(process.env.READING_PORT || 18005);
+// 赠阅包使用独立资料目录，首次启动不继承本机开发版的密钥、授权或阅读进度。
+const giftEdition = app.isPackaged && fs.existsSync(path.join(process.resourcesPath,"data","presets"));
+if (giftEdition) {
+  const profile = path.join(app.getPath("appData"),"bookbud-v5-gift");
+  fs.mkdirSync(profile,{recursive:true});
+  app.setPath("userData",profile);
+  app.setPath("sessionData",profile);
+}
+
+const DEFAULT_PORT = Number(process.env.READING_PORT || (giftEdition ? 18015 : 18005));
 const HOST = "127.0.0.1";
 
 let mainWindow = null;
@@ -37,7 +46,7 @@ function configureDataDir() {
   const seedsDir = path.join(process.resourcesPath, "data");
   const candidates = [];
   try { candidates.push(path.join(app.getPath("userData"), "data")); } catch { /* ignore */ }
-  candidates.push(path.join(os.tmpdir(), "BookBud-v5-data"));
+  candidates.push(path.join(os.tmpdir(), giftEdition ? "BookBud-v5-gift-data" : "BookBud-v5-data"));
   for (const targetDir of candidates) {
     try {
       const out = prepareDataDir(seedsDir, targetDir);
@@ -93,7 +102,7 @@ async function startLocalService(port) {
       return { url: instance.url, port: instance.port, owned: true, ready: true };
     } catch (err) {
       if (err && err.code === "EADDRINUSE") {
-        if (await pingHealth(port, 400)) {
+        if (!giftEdition && await pingHealth(port, 400)) {
           return { url: `http://${HOST}:${port}`, port, owned: false, ready: true };
         }
         const instance = await mod.startServer({ port: 0, host: HOST, quiet: true });

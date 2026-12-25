@@ -30,6 +30,26 @@ function prepareDataDir(seedsDir, userDataDir) {
   fs.mkdirSync(userDataDir, { recursive: true });
   let copied = 0;
   for (const sub of SEED_SUBDIRS) copied += copyMissing(path.join(seedsDir, sub), path.join(userDataDir, sub));
+  // 只接收随书发布的缓存，不能从 extraction 根目录带入模型设置。
+  const presets = path.join(seedsDir, "presets");
+  if (fs.existsSync(presets)) for (const entry of fs.readdirSync(presets, {withFileTypes:true})) {
+    const id = entry.name;
+    if (!entry.isDirectory() || !/^[\w-]+$/.test(id) || !fs.existsSync(path.join(userDataDir,"books",id,"manifest.json"))) continue;
+    const target = path.join(userDataDir,"extraction",id);
+    if (!fs.existsSync(path.join(target,"job.json"))) {
+      const src = path.join(presets,id,"extraction");
+      const job = path.join(src,"job.json");
+      if (fs.existsSync(job)) {
+        const {generation} = JSON.parse(fs.readFileSync(job,"utf8"));
+        if (/^[\w-]+$/.test(generation) && fs.existsSync(path.join(src,generation))) {
+          copied += copyMissing(path.join(src,generation),path.join(target,generation));
+          fs.copyFileSync(job,path.join(target,"job.json"));
+          copied++;
+        }
+      }
+    }
+    copied += copyMissing(path.join(presets,id,"highlights"),path.join(userDataDir,"highlights",id));
+  }
   for (const sub of RUNTIME_SUBDIRS) fs.mkdirSync(path.join(userDataDir, sub), { recursive: true });
   // 打包运行时也保证 personas 目录存在（即使旧安装目录缺种子，首次读取时会由 lib/personas.js 自动补齐内置人格）
   fs.mkdirSync(path.join(userDataDir, "personas"), { recursive: true });

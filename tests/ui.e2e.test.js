@@ -249,7 +249,7 @@ async function main() {
     // furthestSeq 来自本地 state（阅读进度），应小于手动锁定的 25
     assert.ok(Number(document.querySelector("#cursor-slider").value) < 25, "恢复同步后应回到真实阅读进度而非手动值");
   });
-  await test("高能荧光笔划可见性随 cursorSeq 变化：手动锁到 seq=2 时第 1 章荧光笔划仅保留 seq<=2", async () => {
+  await test("图谱回退到第 2 段时，已读随评仍在原位", async () => {
     const slider = document.querySelector("#cursor-slider");
     // 先把进度锁到全书末尾，保证第 1 章荧光笔划全显
     slider.value = "26";
@@ -266,14 +266,13 @@ async function main() {
     assert.strictEqual(document.querySelectorAll("#r-flow .hl-bubble").length, 0, "不应再渲染旧式行尾气泡标签");
     const marksAll = document.querySelectorAll("#r-flow .hl-mark").length;
     assert.ok(marksAll >= 3, "第 1 章整章应扫描出 3 个高能段落");
-    // 锁定到 seq=2：只保留 seq<=2 的荧光笔划（seq 1 与 2，共 2 个）
+    // 回退图谱时保留最远已读批注
     slider.value = "2";
     slider.dispatchEvent(new window.Event("input", { bubbles: true }));
     await sleep(200);
     const marksAfter = [...document.querySelectorAll("#r-flow .hl-mark")];
-    assert.ok(marksAfter.length < marksAll, "锁定低进度后荧光笔划应减少");
-    assert.strictEqual(marksAfter.length, 2, "seq<=2 的高能段落应为 2 个（seq 1 与 2）");
-    for (const m of marksAfter) assert.ok(Number(m.dataset.seq) <= 2, "只渲染 seq <= cursorSeq 的荧光笔划");
+    assert.strictEqual(marksAfter.length, marksAll, "回看图谱不减少已读随评");
+    assert.ok(marksAfter.some(m => Number(m.dataset.seq) > 2), "后续已读批注仍可见");
   });
 
   console.log("\n[UI-3] AI 书友伴读：多轮问答 + 引用胶囊跳原文 + 不渲染拦截徽章");
@@ -1407,7 +1406,7 @@ async function main() {
   });
 
   console.log("\n[UI-15] v3：切书状态重置 / 无知识库提示 / 当前屏 currentSeq / 引用 ↩ / 同章返回定位 / 无 title / 浮层避让");
-  await test("引用胶囊只显示小符号 ↩，保留 data-ch / data-seq 与 title；正文 .hl-mark / .seg / .bub 不再有原生 title 属性", async () => {
+  await test("引用胶囊显示原文入口，保留 data-ch / data-seq 与 title；正文 .hl-mark / .seg / .bub 不再有原生 title 属性", async () => {
     const js = fs.readFileSync(path.join(ROOT, "web", "reader.js"), "utf8");
     assert.ok(/function renderAssistantHtml/.test(js));
     // 发送一条会带引用的提问，验证渲染出的胶囊
@@ -1421,7 +1420,7 @@ async function main() {
     const pills = [...lastBubble.querySelectorAll(".cite-pill")];
     assert.ok(pills.length >= 1, "回复应含引用胶囊");
     for (const pill of pills) {
-      assert.strictEqual(pill.textContent, "↩", "引用胶囊只显示小符号 ↩");
+      assert.strictEqual(pill.textContent, "原文", "引用胶囊显示原文入口");
       assert.ok(pill.dataset.ch !== undefined && pill.dataset.seq !== undefined, "保留 data-ch / data-seq");
       assert.match(pill.getAttribute("title"), /^跳转到第\d+章 · 第\d+段$/, "保留悬浮 title 跳转提示");
     }
@@ -1562,7 +1561,7 @@ async function main() {
       const pop = document.getElementById(id);
       assert.ok(!pop.textContent.includes("[[ch:"));
       const last = [...pop.querySelectorAll(".anno-pop-cmt-text")].pop();
-      assert.strictEqual(last.textContent, "同段前文↩");
+      assert.strictEqual(last.textContent, "同段前文原文");
       last.querySelector(".cite-pill").click();
       await waitFor(() => document.querySelector("#return-pos-btn.open") && document.querySelector('p[data-seq="2"].flash-para'), 3000, "跳转至引用");
       document.querySelector("#return-pos-btn").click();

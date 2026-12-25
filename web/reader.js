@@ -364,11 +364,12 @@
     var bookFurthest = R.book && Number.isInteger(R.book.furthestSeq) ? R.book.furthestSeq : null;
     if (!reader.classList.contains("open")) return bookFurthest == null ? Infinity : bookFurthest;
     var m = window.BBManager;
-    if (!m || typeof m.mode !== "function") return R.cursorSeq;
+    if (!m || typeof m.mode !== "function") return Math.max(R.furthestSeq, R.cursorSeq);
     if (m.mode() === "off") return Infinity;
     var f = typeof m.furthest === "function" ? m.furthest() : R.furthestSeq;
     if (!Number.isFinite(f)) f = R.furthestSeq;
-    return m.mode() === "furthest" ? f : Math.min(R.cursorSeq, f);
+    // 批注是已读记录，临时回看不改变已读上限。
+    return f;
   }
 
   function applyFriendHighlights(list) {
@@ -593,7 +594,8 @@
     if (!h || !R.book) return;
     overlayBook.classList.remove("open");
     var ch = seqToChapter(h.seq);
-    var chIdx = Number.isInteger(h.chapterIdx) ? h.chapterIdx : (ch ? ch.idx : 0);
+    if (!ch || h.seq > maxSeq()) return;
+    var chIdx = ch.idx;
     R.suppressHlScrollHide = true;
     if (R.hlScrollGuardTimer) { clearTimeout(R.hlScrollGuardTimer); R.hlScrollGuardTimer = null; }
     try {
@@ -615,8 +617,13 @@
         arr.push(Object.assign({ ch: chIdx }, h));
       }
       if (R.lockMode === "manual") R.lockMode = "auto";
-      if (reader.classList.contains("open")) await jumpToSeq(h.seq, chIdx, { instant: true });
-      else await enterReader(chIdx, h.seq);
+      var jumpOptions = { instant: true, quote: h.quote, startOff: h.startOff };
+      if (reader.classList.contains("open")) {
+        if (!await jumpToSeq(h.seq, chIdx, jumpOptions)) return;
+      } else {
+        await enterReader(chIdx, h.seq);
+        if (!gotoSeqPage(h.seq, jumpOptions)) return;
+      }
       if (R.ch === chIdx && R.chapters[chIdx] && reader.classList.contains("open")) {
         rerenderBubblesForCursor();
       }
@@ -724,7 +731,7 @@
     }
   }
 
-  // 手动拖动滑块：切入「手动锁定 / 演示模式」——只刷新图谱/伏笔/问答使用的 cursorSeq 与高能气泡可见性，
+  // 手动拖动滑块：切入「手动锁定 / 演示模式」——只刷新图谱/伏笔/问答使用的 cursorSeq，批注按最远已读显示，
   // 不强制跳转左侧正文。
   function setCursorManual(seq) {
     if (!R.manifest) return;
@@ -744,7 +751,8 @@
     return m.mode()==="furthest" ? cap : Math.min(cap,Math.max(0,seqEnd));
   }
   function advanceCursorFromReading(seqEnd) {
-    if (!R.manifest) return;
+    // References move the viewport while the reader keeps their reading position.
+    if (!R.manifest || R.jumping || R.returnPos) return;
     if (seqEnd > R.furthestSeq) R.furthestSeq = seqEnd;
     if (R.lockMode === "auto") {
       var target = allowedProgress(seqEnd);
@@ -776,7 +784,7 @@
     if (!R.suppressHlScrollHide) hideHlPop();
     else if (R.hlPopSeq !== null && $("hl-pop").classList.contains("open")) {
       var anchor = rFlow.querySelector('.hl-mark[data-seq="' + R.hlPopSeq + '"]');
-      if (anchor && R.hlPopSeq <= R.cursorSeq) positionPopAvoidingAnchor($("hl-pop"), anchor);
+      if (anchor && R.hlPopSeq <= friendCap()) positionPopAvoidingAnchor($("hl-pop"), anchor);
       else hideHlPop();
     }
     hideAnnoPop(true);
@@ -1074,8 +1082,9 @@
     requestHighlights(chIdx);
   }
 
-  function highlightMapFor(seq) {
-    // 只把 seq <= cursorSeq 的高能气泡渲染到段落旁；且只读取当前书籍当前章（R.highlights 已随书重置），
+  function highlightMapFor() {
+    var cap = friendCap();
+    // 只把最远已读范围内的高能气泡渲染到段落旁；且只读取当前书籍当前章（R.highlights 已随书重置），
     // 绝不允许上一本书的 seq 14 随评出现在下一本书的 seq 14 上。
     var map = {};
     var cch = String(R.ch);
@@ -1084,7 +1093,7 @@
       var h = list[i];
       if (!h) continue;
       if (Number.isInteger(h.ch) && h.ch !== R.ch) continue;
-      if (h.seq <= R.cursorSeq) map[h.seq] = h;
+      if (h.seq <= cap) map[h.seq] = h;
     }
     return map;
   }
@@ -1098,7 +1107,7 @@
         (annosByPara[paraIdx] = annosByPara[paraIdx] || []).push(anno);
       }
     }
-    var hlMap = highlightMapFor(R.cursorSeq);
+    var hlMap = highlightMapFor();
     var parasHtml = ch.paragraphs.map(function (text, i) {
       var cls = i === 0 && text === ch.title ? ' class="is-title"' : "";
       var seq = ch.baseSeq + i;
@@ -1120,14 +1129,14 @@
   function resolveHlOffsets(text, hl) {
     if (!hl || !text) return null;
     var s = Number(hl.startOff), e = Number(hl.endOff);
-    if (Number.isInteger(s) && Number.isInteger(e) && e > s && s >= 0 && e <= text.length) {
+    if (Number.isInteger(s) && Number.isInteger(e) && e > s && s >= 0 && e <= text.length && (!hl.quote || text.slice(s, e) === hl.quote)) {
       return { start: s, end: e };
     }
     if (hl.quote) {
       var at = text.indexOf(hl.quote);
       if (at >= 0) return { start: at, end: at + hl.quote.length };
     }
-    return { start: 0, end: text.length };
+    return null;
   }
 
   function renderParaHtml(text, annos, hl) {
@@ -1238,7 +1247,7 @@
     if (range) {
       advanceCursorFromReading(range.seqEnd);
       // 兜底：即便 lockMode 被异常保留为 manual，只要读到比 furthestSeq 更后的位置也立即推进（避免看起来莫名锁定）
-      if (R.lockMode !== "auto") {
+      if (!R.jumping && !R.returnPos && R.lockMode !== "auto") {
         R.furthestSeq = Math.max(R.furthestSeq, range.seqEnd);
       }
       if (opts.sendPageBeat) sendBeat("page", range);
@@ -1305,6 +1314,7 @@
     var payload = (event === "open" || event === "close")
       ? { bookId: R.book.bookId, event: event }
       : beatPayload(event, range);
+    if ((R.jumping || R.returnPos) && (event === "page" || event === "beat")) return;
     if (R.atlasPreview && event==="page") return;
     window.BBManager?.beat(payload);
     if (window.BBManager && event==="page" && Number.isInteger(payload.seqEnd)) advanceCursorFromReading(payload.seqEnd);
@@ -1318,7 +1328,7 @@
       var seqEnd = payload.seqEnd;
       if (event === "page" && res && Number.isInteger(res.furthestSeq) && res.furthestSeq > R.furthestSeq) {
         R.furthestSeq = res.furthestSeq;
-        if (R.lockMode === "auto") {
+        if (!R.jumping && !R.returnPos && R.lockMode === "auto") {
           var target = allowedProgress(seqEnd);
           if (target !== R.cursorSeq) {
             R.cursorSeq = target;
@@ -1474,6 +1484,9 @@
   }
 
   reader.addEventListener("click", async function (e) {
+    // 跳转同步刷新批注列表时，原卡片已脱离侧栏，closest 会漏判这次点击。
+    // 用事件派发时的路径隔离侧栏操作，防止它再次触发正文翻页。
+    if (e.composedPath().includes($("side-panel"))) return;
     if (e.target.closest("#side-reopen-btn")) return;
     if (e.target.closest("#r-back")) { exitReader(); return; }
     if (e.target.closest("#r-mark")) { toggleBookmark(); return; }
@@ -1645,7 +1658,7 @@
     var annos = R.annos.filter(function (a) { return a.seq - ch.baseSeq === paraIdx; });
     if (extraAnno) annos.push(extraAnno);
     var seq = ch.baseSeq + paraIdx;
-    var hl = highlightMapFor(R.cursorSeq)[seq];
+    var hl = highlightMapFor()[seq];
     p.innerHTML = renderParaHtml(ch.paragraphs[paraIdx], annos, hl);
   }
 
@@ -1948,7 +1961,7 @@
     if (!R.manifest || !R.chapters[R.ch] || !reader.classList.contains("open")) return;
     // 只精准重绘当前章里受高能荧光笔划影响的段落（句级偏移），不打断页码/滚动位置与人工划线
     var ch = R.chapters[R.ch];
-    var hlMap = highlightMapFor(R.cursorSeq);
+    var hlMap = highlightMapFor();
     var touched = {};
     (R.highlights[R.ch] || []).forEach(function (h) { touched[h.seq] = true; });
     rFlow.querySelectorAll("p[data-seq]").forEach(function (p) {
@@ -2130,7 +2143,7 @@
   // 高能短评浮层：鼠标移入 .hl-mark 直接弹出（约 100ms 轻防抖防扫过误触），移入 #hl-pop 保持打开，
   // 移出 .hl-mark 与 #hl-pop 后约 240ms 自动收起；点击依然兼容（点击后可复制文案）。
   function hlBySeq(seq) {
-    return highlightMapFor(R.cursorSeq)[seq] || null;
+    return highlightMapFor()[seq] || null;
   }
   function scheduleHideHlPop(delay) {
     if (R.hlPinned || R.hlAiSending || R.hlSending) return;
@@ -2159,7 +2172,7 @@
     var mark = target.closest(".hl-mark") || anchor.querySelector(".hl-mark");
     var seq = mark ? Number(mark.dataset.seq) : annos.length ? annos[0].seq : null;
     if (seq !== null && hlBySeq(seq)) return { seq: seq, anchor: mark || anchor };
-    return annos.length && seq <= R.cursorSeq ? { anno: annos[0], anchor: seg } : null;
+    return annos.length && seq <= friendCap() ? { anno: annos[0], anchor: seg } : null;
   }
 
   rFlow.addEventListener("mouseover", function (e) {
@@ -2222,7 +2235,7 @@
 
   function visibleComments(anno) {
     return (anno?.comments || []).filter(function (c) {
-      return c.author !== "ai" || (c.cursorSeq == null ? anno.seq : c.cursorSeq) <= R.cursorSeq;
+      return c.author !== "ai" || (c.cursorSeq == null ? anno.seq : c.cursorSeq) <= friendCap();
     });
   }
 
@@ -2239,7 +2252,7 @@
         '<div class="avatar">' + (isHuman ? "我" : "书") + '</div>' +
         '<div class="anno-pop-cmt-body">' +
           '<div class="anno-pop-cmt-meta">' + (isHuman ? "我" : "书友") + (c.createdAt ? " · " + fmtTime(c.createdAt) : "") + '</div>' +
-          '<div class="anno-pop-cmt-text">' + renderAssistantHtml(c.text, null, anno.seq) + '</div>' +
+          '<div class="anno-pop-cmt-text">' + (c.author === "human" ? esc(c.text) : renderAssistantHtml(c.text, null, anno.seq)) + '</div>' +
         '</div></div>';
     }).join("");
     list.innerHTML = html;
@@ -2378,7 +2391,7 @@
         '<div class="avatar">' + (isHuman ? "我" : "书") + '</div>' +
         '<div class="anno-pop-cmt-body">' +
           '<div class="anno-pop-cmt-meta">' + (isHuman ? "我" : "书友") + ' · ' + fmtTime(c.createdAt) + '</div>' +
-          '<div class="anno-pop-cmt-text">' + renderAssistantHtml(c.text, null, anno.seq) + '</div>' +
+          '<div class="anno-pop-cmt-text">' + (c.author === "human" ? esc(c.text) : renderAssistantHtml(c.text, null, anno.seq)) + '</div>' +
         '</div></div>';
     }).join("");
     list.innerHTML = html;
@@ -2545,7 +2558,7 @@
     }
     log.innerHTML = messages.map(function (m) {
       var isUser = m.role === "user";
-      var body = renderAssistantHtml(m.content, m.citations);
+      var body = isUser ? esc(m.content) : renderAssistantHtml(m.content, m.citations, null, m.cursorSeq);
       return '<div class="chat-msg ' + (isUser ? "user" : "assistant") + '">' +
         '<div class="avatar">' + (isUser ? "我" : "书") + '</div>' +
         '<div class="chat-bubble">' + body + '</div></div>';
@@ -2553,8 +2566,16 @@
     scrollChatToBottom();
   }
 
-  // 把 [[ch:X,seq:Y]] 锚点解析为可点击暖光引用胶囊：只展示小符号 ↩（跳转信息收敛到 title 悬浮提示）
-  function renderAssistantHtml(text, citations, ownSeq) {
+  // 旧对话也按纯文本展示，保留段落与引用，不解析 HTML。
+  function renderAssistantHtml(text, citations, ownSeq, messageSeq) {
+    var cap = Number.isInteger(messageSeq) ? Math.min(friendCap(), messageSeq) : friendCap();
+    text = String(text || "")
+      .replace(/^[ \t]*\x60{3}[^\n]*$/gm, "")
+      .replace(/^[ \t]*(?:#{1,6}|[-*+>]|\d+[.)、])\s+/gm, "")
+      .replace(/\*\*|__|~~|\x60+/g, "")
+      .replace(/\*([^*\n]+)\*/g, "$1")
+      .replace(/\[([^\]\n]+)\]\([^)]+\)/g, "$1")
+      .replace(/^[ \t]*[：:]\s*/gm, "");
     var parts = [];
     var re = /\[\[ch:(\d+),seq:(\d+)\]\]/g;
     var last = 0;
@@ -2568,10 +2589,10 @@
       if (m.index > last) parts.push(esc(s.slice(last, m.index)));
       var ch = Number(m[1]), seq = Number(m[2]);
       var chapter = seqToChapter(seq);
-      if (chapter) ch = chapter.idx;
+      
       var key = ch + ":" + seq;
       var invalid = citations && citations.length && !validSet[key];
-      if (seq !== ownSeq && seq <= R.cursorSeq) parts.push('<span class="cite-pill' + (invalid ? " invalid" : "") + '" data-ch="' + ch + '" data-seq="' + seq + '" title="跳转到第' + (ch + 1) + '章 · 第' + (seq + 1) + '段">↩</span>');
+      if (chapter && chapter.idx === ch && seq <= maxSeq() && !invalid && seq !== ownSeq && seq <= cap) parts.push('<span class="cite-pill' + (invalid ? " invalid" : "") + '" data-ch="' + ch + '" data-seq="' + seq + '" title="跳转到第' + (ch + 1) + '章 · 第' + (seq + 1) + '段">原文</span>');
       last = m.index + m[0].length;
     }
     if (last < s.length) parts.push(esc(s.slice(last)));
@@ -2585,16 +2606,19 @@
 
   document.addEventListener("click", function (e) {
     var pill = e.target.closest(".cite-pill");
-    if (!pill || Number(pill.dataset.seq) > R.cursorSeq) return;
+    if (!pill || Number(pill.dataset.seq) > friendCap()) return;
     hideHlPop();
     hideAnnoPop(true);
     if (pill.closest("#sheet-comments")) closeSheet();
-    jumpToSeq(Number(pill.dataset.seq), Number(pill.dataset.ch));
+    jumpToSeq(Number(pill.dataset.seq), Number(pill.dataset.ch), { instant: true });
   });
 
   async function jumpToSeq(seq, chHint, opts) {
-    if (!R.manifest) return;
-    var chIdx = Number.isInteger(chHint) ? chHint : (seqToChapter(seq) ? seqToChapter(seq).idx : 0);
+    if (!R.manifest || !Number.isInteger(seq) || seq < 0 || seq > maxSeq()) return false;
+    var chapter = seqToChapter(seq);
+    if (!chapter) return false;
+    var chIdx = chapter.idx;
+    var positioned = false;
     // 跳转离开当前阅读位置前先快照 R.returnPos（章节 + 当前屏起始段 + 页码 + scrollTop）：
     // 无论跨章跳转还是同章内跳转（例如第 150 段跳到第 10 段），只要目标位置与当前正在阅读的位置不同，
     // 都必须在跳转前记录，并在跳转完成后立即显示 #return-pos-btn。
@@ -2606,12 +2630,13 @@
     R.jumping = true;
     try {
       if (chIdx !== R.ch || !R.chapters[chIdx]) await showChapter(chIdx, seq, opts);
-      if (R.ch === chIdx) gotoSeqPage(seq, opts);
+      if (R.ch === chIdx) positioned = gotoSeqPage(seq, opts);
     } finally {
       R.jumping = false;
     }
     if (leaving && R.returnPos) showReturnPosBtn();
     else hideReturnPosBtn();
+    return positioned;
   }
 
   /* ══════════ 网易云音乐风格「回到当前进度」圆形悬浮定位按钮（#return-pos-btn） ══════════ */
@@ -2671,7 +2696,7 @@
       gotoPage(rp.page, { silentIfSame: false });
     }
     if (isScrollMode() && rViewport) {
-      try { rViewport.scrollTo({ top: rp.scrollTop || 0, behavior: "smooth" }); } catch (e) { rViewport.scrollTop = rp.scrollTop || 0; }
+      try { rViewport.scrollTo({ top: rp.scrollTop || 0, behavior: "instant" }); } catch (e) { rViewport.scrollTop = rp.scrollTop || 0; }
     }
     } finally {
       R.jumping = false;
@@ -2692,19 +2717,46 @@
   function gotoSeqPage(seq, opts) {
     var ch = R.chapters[R.ch];
     if (!ch) return;
-    var paraIdx = Math.max(0, Math.min(ch.paragraphs.length - 1, seq - ch.baseSeq));
+    var paraIdx = seq - ch.baseSeq;
+    if (!Number.isInteger(paraIdx) || paraIdx < 0 || paraIdx >= ch.paragraphs.length) return false;
     var p = rFlow.querySelector('p[data-i="' + paraIdx + '"]');
+    if (!p) return false;
+    var range;
+    if (opts?.quote) {
+      const span = resolveHlOffsets(ch.paragraphs[paraIdx], opts);
+      if (!span) { toast("???????????"); return false; }
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      let offset = span.start;
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (offset < node.length) {
+          range = document.createRange();
+          range.setStart(node,offset);
+          range.setEnd(node,offset+1);
+          break;
+        }
+        offset -= node.length;
+      }
+    }
     if (isScrollMode()) {
       if (p && p.scrollIntoView) p.scrollIntoView(opts && opts.instant ? { behavior: "instant", block: "center" } : { behavior: "smooth", block: "center" });
+      if (range?.getBoundingClientRect) {
+        const rect = range.getBoundingClientRect();
+        const vp = rViewport.getBoundingClientRect();
+        if (rect.top < vp.top || rect.bottom > vp.bottom) rViewport.scrollTop += rect.top - vp.top - vp.height/2;
+      }
       updateScrollProgress({ sendPageBeat: false });
     } else {
       var page = R.paraPages[paraIdx] ? R.paraPages[paraIdx].start : 0;
+      const rect = range?.getClientRects?.()[0];
+      if (rect && R.step > 0) page = Math.floor((rect.left-rFlow.getBoundingClientRect().left)/R.step);
       gotoPage(page, { silentIfSame: false });
     }
     if (p) {
       p.classList.add("flash-para");
       setTimeout(function () { p.classList.remove("flash-para"); }, 1900);
     }
+    return true;
   }
 
   async function sendChat() {
@@ -3134,7 +3186,7 @@
     $("sheet-comments").innerHTML = visibleComments(anno).map(function (c) {
       return '<div class="cmt by-' + c.author + '"><div class="avatar">' + (c.author === "human" ? "我" : "书") + '</div>' +
         '<div><div class="cmt-meta">' + (c.author === "human" ? "我" : "书友") + ' · ' + fmtTime(c.createdAt) + '</div>' +
-        '<div class="cmt-text">' + renderAssistantHtml(c.text, null, anno.seq) + '</div></div></div>';
+        '<div class="cmt-text">' + (c.author === "human" ? esc(c.text) : renderAssistantHtml(c.text, null, anno.seq)) + '</div></div></div>';
     }).join("");
   }
 
@@ -3231,7 +3283,7 @@
     if (!anno || !R.manifest) return;
     closeSheet();
     overlayBook.classList.remove("open");
-    await jumpToSeq(anno.seq);
+    await jumpToSeq(Number(anno.seq), undefined, { instant: true, quote: anno.quote, startOff: anno.startOff });
   });
 
   async function refreshAnnos(opts) {

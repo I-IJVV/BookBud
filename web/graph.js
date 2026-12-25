@@ -42,17 +42,14 @@
         self.selectedId = params.data.entityId;
         if (typeof self.opts.onSelect === "function") self.opts.onSelect(params.data.entityId);
         global.atlasView?.pick(params.data.entityId);
-        self._applySelection();
+        if (!global.atlasView) self._applySelection();
       }
     });
-    this.chart.on("mouseover", function (params) {
-      if (params && params.dataType === "node") self.chart.dispatchAction({ type: "highlight", seriesIndex: 0, dataIndex: params.dataIndex });
-    });
     if (typeof global.ResizeObserver === "function") {
-      this._ro = new global.ResizeObserver(function () { if (self.chart) self.chart.resize(); });
+      this._ro = new global.ResizeObserver(function () { self.resize(); });
       this._ro.observe(this.el);
     }
-    global.addEventListener("resize", function () { if (self.chart) self.chart.resize(); });
+    global.addEventListener("resize", function () { self.resize(); });
   };
 
   BookBudGraph.prototype.setTheme = function (theme) {
@@ -148,7 +145,6 @@
           curveness: 0.12,
           opacity: 0.75,
         },
-        label: { show: !!global.atlasView?.labels(), formatter: function () { return r.label; }, fontSize: 11 },
       };
     });
 
@@ -175,22 +171,27 @@
       },
       series: [{
         type: "graph",
-        labelLayout: { hideOverlap: true },
         layout: "force",
         roam: true,
         draggable: true,
         scaleLimit: { min: 0.5, max: 2.2 },
-        // ECharts disables all node/edge transitions when animating the force solver.
-        force: { repulsion: 420, edgeLength: [80, 150], gravity: 0.12, friction: 0.3, layoutAnimation: nodes.length > 56 },
+        // 分帧计算，避免拖动时每次鼠标移动同步执行数百轮布局。
+        force: { repulsion: 420, edgeLength: global.atlasView?.labels() ? [145, 215] : [80, 150], gravity: 0.12, friction: 0.3, layoutAnimation: true },
         emphasis: { focus: "adjacency", lineStyle: { width: 2.5 } },
         data: nodes,
         links: links,
         edgeSymbol: ["none", "none"],
         edgeSymbolSize: [0, 6],
-        edgeLabel: { show: false },
+        edgeLabel: {
+          show: !!global.atlasView?.labels(), position: "middle", distance: 2,
+          formatter: "{c}", fontSize: 11, silent: true,
+          color: this._labelColor(), backgroundColor: this.theme === "ink" ? "#262a30" : "#faf6ed",
+          padding: [2, 3], borderRadius: 3
+        },
       }],
     };
     this.chart.setOption(option, false);
+    this._enableCanvasPan();
     if (typeof this.opts.onChange === "function") {
       this.opts.onChange({ entities: this.entities, relations: this.relations, events: this.events, cursorSeq: this.cursorSeq });
     }
@@ -214,8 +215,30 @@
     this._render();
   };
 
+  // 本地 ECharts 默认只允许在节点包围框内起拖，每次重绘后都会重设检查器。
+  BookBudGraph.prototype._enableCanvasPan = function () {
+    const chart = this.chart;
+    const series = chart.getModel?.()?.getSeriesByIndex(0);
+    if (!series) return;
+    const view = chart.getViewOfSeriesModel?.(series);
+    view?._controller?.setPointerChecker?.((event, x, y) =>
+      x >= 0 && y >= 0 && x < chart.getWidth() && y < chart.getHeight());
+    // 力导向默认在松手后立即解锁，导致拖好的节点弹回。只固定实际移动过的节点。
+    series.getData().eachItemGraphicEl((node, index) => {
+      let moved = false;
+      node.on("drag", () => { moved = true; });
+      node.on("dragend", () => {
+        if (moved) series.forceLayout?.setFixed(index);
+        moved = false;
+      });
+    });
+  };
+
   BookBudGraph.prototype.resize = function () {
-    if (this.chart) this.chart.resize();
+    if (!this.chart || !this.el.clientWidth || !this.el.clientHeight) return;
+    if (this.chart.getWidth() === this.el.clientWidth && this.chart.getHeight() === this.el.clientHeight) return;
+    this.chart.resize();
+    this._enableCanvasPan();
   };
 
   function escapeHtml(s) {

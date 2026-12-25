@@ -607,7 +607,13 @@ async function handleApi(req, res, url, p) {
   if (req.method === "GET" && (m = p.match(/^\/api\/chat\/([\w-]+)$/))) {
     const bookId = m[1];
     if (!store.readManifest(bookId)) return send(res, 404, { error: "unknown book" });
-    const messages = store.readChat(bookId);
+    const view = getBookView(bookId);
+    const messages = store.readChat(bookId).map(m => {
+      if (m.role !== "assistant" || !Number.isInteger(m.cursorSeq) || !/seq/i.test(m.content)) return m;
+      const content = chatLib.restoreReferences(m.content, view, m.cursorSeq);
+      if (content === m.content) return m;
+      return { ...m, content, citations: chatLib.parseCitations(content, view, m.cursorSeq) };
+    });
     return send(res, 200, { ok: true, bookId, messages });
   }
 
